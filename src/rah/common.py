@@ -17,9 +17,6 @@ MAX_BYTES = 2 * 1024 * 1024
 MAX_BODY = 6 * 1024 * 1024
 MAX_OUTPUT = 128 * 1024
 DIAGNOSTIC_CODES = frozenset({
-    "bridge_cli_missing", "bridge_input_limit", "bridge_timeout", "bridge_output_limit",
-    "bridge_cli_exit", "bridge_event_json", "bridge_builtin_tool", "bridge_turn_failed",
-    "bridge_no_final", "bridge_final_json", "bridge_decision_invalid", "bridge_internal",
     "provider_http_error", "provider_transport", "provider_response_json",
     "provider_response_limit", "provider_decision_invalid", "harness_decision_invalid",
     "upstream_transport",

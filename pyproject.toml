@@ -14,7 +14,6 @@ dev = ["pytest==8.4.2"]
 [project.scripts]
 rah = "rah.client:main"
 rah-baf = "rah.baf:main"
-rah-codex-bridge = "rah.codex_bridge:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rah"]

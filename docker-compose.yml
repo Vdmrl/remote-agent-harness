@@ -52,7 +52,8 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       LLM_PROVIDER_URL: ${LLM_PROVIDER_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-gpt-6-luna}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-4.1-flash}
+      LLM_RESPONSE_FORMAT: ${LLM_RESPONSE_FORMAT:-json_schema}
     extra_hosts: [host.docker.internal:host-gateway]
   sandbox-image:
     build: {context: ., target: sandbox}

@@ -17,10 +17,11 @@ def test_loop_events_idempotency_and_owner(monkeypatch):
         {"kind": "final", "tool": "none", "args": "{}", "text": "done"},
     ]
     calls = []
+    usage = {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15}
     def upstream(url, method="GET", body=None, **kwargs):
         calls.append((url, body))
         if url.endswith("/decision"):
-            return {"decision": script[body["step"]], "model": "test", "provider": "mock", "synthetic": True, "usage": {"input_tokens": 3}}
+            return {"decision": script[body["step"]], "model": "test", "provider": "http", "synthetic": False, "usage": usage}
         if url.endswith("/exec"):
             return {"state": "finished", "result": {"bytes": 2}}
         return {"version": "0"}
@@ -31,11 +32,13 @@ def test_loop_events_idempotency_and_owner(monkeypatch):
     deadline = time.monotonic() + 2
     while harness.operation(sid, "one", "alice")["state"] != "finished" and time.monotonic() < deadline:
         time.sleep(.01)
-    assert harness.result(sid, "alice")["usage"]["input_tokens"] == 6
+    expected_usage = {key: value * 2 for key, value in usage.items()}
+    assert harness.result(sid, "alice")["usage"] == expected_usage
     assert harness.run(sid, body, "alice")["state"] == "finished"
     assert sum(url.endswith("/exec") for url, _ in calls) == 1
     events = harness.trace(sid, "alice")["events"]
     assert sum(e["type"] == "result" for e in events) == 1
+    assert events[-1]["data"]["usage"] == expected_usage
     assert "answer.txt" not in json.dumps(events) and "write answer" not in json.dumps(events)
     with pytest.raises(Exception) as caught:
         harness.result(sid, "bob")

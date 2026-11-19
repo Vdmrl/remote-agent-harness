@@ -11,7 +11,7 @@ app = app_for("llm-proxy")
 @app.post("/v0/decision")
 def infer(body: dict):
     provider = os.environ.get("LLM_PROVIDER", "mock")
-    model = os.environ.get("LLM_MODEL", "gpt-6-luna")
+    model = os.environ.get("LLM_MODEL", "deepseek-4.1-flash")
     if provider == "mock":
         replay = body.get("replay")
         step = body.get("step", 0)
@@ -25,24 +25,44 @@ def infer(body: dict):
     url = os.environ.get("LLM_PROVIDER_URL", "")
     if not url.startswith(("http://", "https://")):
         raise ValueError("configure LLM_PROVIDER_URL")
-    payload = {
-        "model": model, "messages": body["messages"],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "next_decision", "strict": True, "schema": DECISION_SCHEMA}},
-    }
+    if url.endswith(("/v1", "/v1/")):
+        url = url.rstrip("/") + "/chat/completions"
+    response_format = os.environ.get("LLM_RESPONSE_FORMAT", "json_schema")
+    if response_format not in {"json_schema", "json_object", "none"}:
+        raise ValueError("LLM_RESPONSE_FORMAT must be json_schema, json_object, or none")
+    payload = {"model": model, "messages": body["messages"]}
+    if response_format == "json_schema":
+        payload["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": "next_decision", "strict": True, "schema": DECISION_SCHEMA,
+        }}
+    elif response_format == "json_object":
+        payload["response_format"] = {"type": "json_object"}
     auth = {"Authorization": "Bearer " + os.environ.get("LLM_API_KEY", ""), "X-Schema-Version": "0"}
     try:
-        with httpx.stream("POST", url, headers=auth, json=payload, timeout=120) as response:
-            data = bytearray()
-            for chunk in response.iter_bytes():
-                data.extend(chunk)
-                if len(data) > MAX_BODY:
-                    raise HTTPException(502, error("model", "provider response too large", "provider_response_limit"))
-            if response.is_error:
-                raise HTTPException(502, error("model", "provider inference failed", "provider_http_error"))
-            result = json.loads(data)
-        value = json.loads(result["choices"][0]["message"]["content"])
+        while True:
+            with httpx.stream("POST", url, headers=auth, json=payload, timeout=120) as response:
+                if response.status_code == 400 and response_format == "json_schema":
+                    response_format = "json_object"
+                    payload["response_format"] = {"type": "json_object"}
+                    continue
+                if response.is_error:
+                    raise HTTPException(502, error("model", "provider inference failed", "provider_http_error"))
+                data = bytearray()
+                for chunk in response.iter_bytes():
+                    data.extend(chunk)
+                    if len(data) > MAX_BODY:
+                        raise HTTPException(502, error("model", "provider response too large", "provider_response_limit"))
+                result = json.loads(data)
+                break
+        content = result["choices"][0]["message"]["content"].strip()
+        lines = content.splitlines()
+        if len(lines) >= 3 and lines[0].strip().lower() in {"```json", "```"} and lines[-1].strip() == "```":
+            content = "\n".join(lines[1:-1])
+        value = json.loads(content)
         decision(value)
-        return {"decision": value, "model": result.get("model", model), "provider": provider, "synthetic": False, "usage": result.get("usage", {})}
+        usage = result.get("usage")
+        return {"decision": value, "model": result.get("model", model), "provider": provider,
+                "synthetic": False, "usage": usage if isinstance(usage, dict) else {}}
     except HTTPException:
         raise
     except httpx.HTTPError as exc:

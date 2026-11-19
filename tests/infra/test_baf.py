@@ -6,6 +6,9 @@ from rah.baf import run_one, tasks
 from rah.baf_checks import check
 
 
+USAGE = {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15}
+
+
 class ReplayClient:
     """Synthetic protocol smoke; executes no commands on the host."""
     def __init__(self):
@@ -22,7 +25,7 @@ class ReplayClient:
                 self.files[args["path"]] = base64.b64decode(args["content"])
         return {"request_id": request_id}
     def wait(self, *args, **kwargs):
-        return {"outcome": "completed", "model": "offline-replay", "provider": "mock", "synthetic": True, "usage": {}}
+        return {"outcome": "completed", "model": "offline-replay", "provider": "mock", "synthetic": True, "usage": USAGE}
     def collect(self, sid):
         return self.files
     def release(self, sid):
@@ -37,6 +40,7 @@ def test_fifteen_synthetic_runner_cases_and_checker_failures():
         record = run_one(client, spec, directory, 1, replay=True)
         assert record["pass"], (spec["id"], record)
         assert record["synthetic"] and client.released
+        assert record["usage"] == USAGE
         expected = json.loads((directory / "expected.json").read_text())
         name = next(iter(expected["outputs"]))
         client.files[name] = b"WRONG"

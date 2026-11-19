@@ -120,6 +120,26 @@ def test_provision_retry_recovers_reserved_identity_after_lost_response(monkeypa
     assert caught.value.status_code == 409 and len(calls) == 2
 
 
+def test_release_frees_a_session_slot(monkeypatch):
+    monkeypatch.setattr(harness, "sessions", {})
+    monkeypatch.setattr(harness, "provisions", {})
+    monkeypatch.setattr(harness, "remote", lambda *args: {"version": "0"})
+
+    ids = [harness.provision({"files": {}, "request_id": f"seed-{index}"}, "owner")["session_id"]
+           for index in range(128)]
+    with pytest.raises(HTTPException) as caught:
+        harness.provision({"files": {}, "request_id": "next"}, "owner")
+    assert caught.value.status_code == 429
+
+    harness.release(ids[0], "owner")
+    assert harness.provision({"files": {}, "request_id": "seed-0"}, "owner")["session_id"] == ids[0]
+    new_id = harness.provision({"files": {}, "request_id": "next"}, "owner")["session_id"]
+    assert new_id not in ids
+    with pytest.raises(HTTPException) as caught:
+        harness.provision({"files": {}, "request_id": "another"}, "owner")
+    assert caught.value.status_code == 429
+
+
 def test_sse_drains_terminal_event_when_finish_occurs_during_yield(monkeypatch):
     op = {"request_id": "one", "state": "running"}
     s = {"owner": "owner", "events": [], "operations": {"one": op}, "cancelled": False, "result": None}

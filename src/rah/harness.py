@@ -68,8 +68,8 @@ def provision(body: dict, x_owner: str = Header(default="")):
             if sessions[sid]["fingerprint"] != fingerprint:
                 raise HTTPException(409, "provision request_id conflict")
         else:
-            if len(sessions) >= 128:
-                raise HTTPException(429, "checkpoint session capacity reached; restart after releasing sessions")
+            if sum(not session["released"] for session in sessions.values()) >= 128:
+                raise HTTPException(429, "active session capacity reached; release a session before provisioning")
             sid = uuid.uuid4().hex
             sessions[sid] = {"owner": x_owner, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False}
             if rid:
@@ -234,5 +234,6 @@ def release(sid: str, x_owner: str = Header(default="")):
     if any(op["state"] == "running" for op in s["operations"].values()):
         cancel(sid, x_owner)
     result = remote(SANDBOX + f"/v0/sessions/{sid}/release", "POST", {})
-    s["released"] = True
+    with lock:
+        s["released"] = True
     return result

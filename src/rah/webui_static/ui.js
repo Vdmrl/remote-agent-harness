@@ -264,13 +264,16 @@ async function openDirectory(path) {
   const version = ++directoryVersion;
   const error = byId("directory-error");
   const choose = byId("choose-directory");
+  const pathInput = byId("directory-path");
+  const open = byId("directory-form").querySelector("button[type=submit]");
+  pathInput.disabled = open.disabled = true;
   choose.disabled = true;
   error.hidden = true;
   try {
     const result = await api("dirs" + (path ? "?path=" + encodeURIComponent(path) : ""));
     if (version !== directoryVersion || !picker.open) return;
     chosenFolder = result.path;
-    byId("directory-path").value = chosenFolder;
+    pathInput.value = chosenFolder;
     const nav = byId("directory-roots");
     nav.replaceChildren();
     const button = (title, target) => {
@@ -294,6 +297,8 @@ async function openDirectory(path) {
     if (version !== directoryVersion) return;
     error.textContent = failure.message;
     error.hidden = false;
+  } finally {
+    if (version === directoryVersion) pathInput.disabled = open.disabled = false;
   }
 }
 
@@ -306,8 +311,6 @@ byId("directory-form").addEventListener("submit", event => {
   openDirectory(byId("directory-path").value);
 });
 byId("directory-path").addEventListener("input", () => {
-  // Keep a pending directory response from overwriting a path being typed.
-  directoryVersion += 1;
   byId("choose-directory").disabled = true;
 });
 byId("choose-directory").addEventListener("click", () => {

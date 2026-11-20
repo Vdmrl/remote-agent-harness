@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote Agent Harness — Чекпоинт 2</title>
+<style>
+:root{color-scheme:light;--paper:#f6f8f4;--ink:#18281f;--green:#18563d;--muted:#4d6255;--line:#a1b3a5;--rule:#d4dfd5;--tint:#e9f2ea;--white:#fff;font:17px/1.45 "Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:minmax(0,1fr)}
+header,footer{background:var(--paper);padding:.75rem clamp(1rem,5vw,5rem);display:flex;align-items:center;justify-content:space-between;gap:1rem;color:var(--muted);font-size:.85rem}
+header{border-bottom:1px solid var(--rule)}header strong{color:var(--ink)}footer{border-top:1px solid var(--rule);position:sticky;bottom:0}
+main{width:min(100%,1440px);min-width:0;margin:auto;padding:clamp(1rem,4vh,2.8rem) clamp(1rem,5vw,5rem)}section[hidden]{display:none}
+h1,h2,h3,p,figure{margin:0}h1,h2{line-height:1.05;letter-spacing:-.034em}h1{font-size:clamp(3.25rem,8vw,6rem);max-width:10ch}h2{font-size:clamp(2rem,4.5vw,3.6rem);margin-bottom:clamp(.85rem,3vh,1.6rem)}h3{font-size:1rem;margin-bottom:.35rem}
+p{max-width:69ch}a{color:var(--green);text-underline-offset:.18em}a:hover{text-decoration-thickness:2px}code,output,.n{font-family:Consolas,ui-monospace,monospace;font-variant-numeric:tabular-nums}code{overflow-wrap:anywhere}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px}::selection{background:#cce6d3}
+.cover,.split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,4vw,3.7rem)}.cover{grid-template-columns:1.35fr 1fr;align-items:end;padding:clamp(1.5rem,7vh,5rem) 0}.sub{margin-top:.6rem;color:var(--green);font-size:clamp(1.4rem,4vw,2.7rem);font-weight:650}.cover dl{border-top:2px solid var(--green);margin:0;padding-top:1rem}.cover dt{color:var(--muted);font-size:.82rem}.cover dd{margin:.18rem 0 .85rem}
+.scroll{overflow-x:auto}.scroll:focus-visible{outline-offset:-3px}table{border-collapse:collapse;width:100%;text-align:left;font-size:clamp(.84rem,1.6vw,1rem)}th,td{border-bottom:1px solid var(--rule);padding:.58rem .68rem;vertical-align:top}thead{color:var(--green);background:var(--tint)}.n{text-align:right;white-space:nowrap}
+figure svg{width:100%;min-width:950px;max-height:58vh;display:block}.arch text{fill:var(--ink);font-size:16px}.arch .minor{font-size:13px;fill:var(--muted)}.arch .title{font-size:17px;font-weight:700}.arch rect{stroke:var(--line);stroke-width:1.5;fill:var(--white);rx:5}.arch .outer{fill:none}.arch .compose{fill:var(--tint);stroke:var(--green)}.arch .worker{stroke:var(--green);stroke-width:2}.edge{fill:none;stroke:var(--green);stroke-width:1.6;marker-end:url(#arrow)}.two{marker-start:url(#arrow)}
+.flow{display:flex;align-items:stretch;gap:1.35rem;list-style:none;padding:0;margin:.65rem 0 1rem}.flow li{flex:1;min-width:0;position:relative;display:grid;place-content:center;text-align:center;padding:.6rem .4rem;border:1px solid var(--line);background:var(--white);font-size:.86rem}.flow li+li::before{content:"→";position:absolute;left:-1.12rem;top:50%;translate:0 -50%;color:var(--green);font-weight:700}
+.list{padding-left:1.15rem;margin:0}.list li+li{margin-top:.46rem}.spaced{margin-top:1.15rem}.callout,.plan{padding:.7rem .86rem;margin-top:.85rem}.callout{color:var(--green);background:var(--tint)}.plan{border:1px dashed var(--green)}.plan li+li{margin-top:.85rem}.source,figcaption{color:var(--muted);font-size:.82rem;margin-top:.6rem}.proof{margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--rule)}
+.legend{display:flex;flex-wrap:wrap;gap:1rem;color:var(--muted);font-size:.82rem;margin-top:.85rem}.legend span::before{content:"";display:inline-block;width:22px;height:10px;border:1px solid var(--green);margin-right:.4rem}.legend span+span::before{border-style:dashed}
+nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:center;min-width:2.6rem;min-height:2.45rem;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--green);cursor:pointer}button:hover:not(:disabled){background:var(--tint)}button:disabled{opacity:.37;cursor:default}button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}output{min-width:5ch;text-align:center;color:var(--ink)}
+@media(max-width:760px){.cover,.split{grid-template-columns:1fr}.flow{flex-wrap:wrap;gap:.45rem}.flow li{flex:1 0 27%;overflow-wrap:anywhere}.flow li+li::before{display:none}figure svg{max-height:none}th,td{padding:.46rem .4rem}}
+@media print{body{display:block;background:white}header,footer{display:none}main{width:100%;padding:0}section,section[hidden]{display:block;break-after:page;padding:.5cm 0}section:last-child{break-after:auto}figure svg{min-width:0;max-height:none}.scroll{overflow:visible}}
+</style>
+</head>
+<body>
+<header><strong>Remote Agent Harness</strong><span>Задание A · Чекпоинт 2</span></header>
+<main id="slides">
+<section class="cover" id="slide-1" aria-labelledby="title-1">
+  <div><h1 id="title-1">Remote Agent Harness</h1><p class="sub">Чекпоинт 2</p></div>
+  <dl>
+    <dt>Ревизия проекта на момент подготовки</dt><dd><a href="https://github.com/Vdmrl/remote-agent-harness/commit/b5655efbbaca8a331e641afa67b274f1f0c287cd"><code>b5655ef</code></a></dd>
+    <dt>Модель</dt><dd><code>deepseek-ai/DeepSeek-V4.1-Flash-1017</code></dd>
+    <dt>Репозиторий</dt><dd><a href="https://github.com/Vdmrl/remote-agent-harness">Vdmrl/remote-agent-harness</a></dd>
+  </dl>
+</section>
+<section id="slide-2" aria-labelledby="title-2" hidden>
+  <h2 id="title-2">Что изменилось с ЧП1</h2>
+  <div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Область</th><th scope="col">Было · ЧП1</th><th scope="col">Стало · ЧП2</th></tr></thead><tbody>
+    <tr><th scope="row">Рабочая папка</th><td>Фикстуры в tmpfs</td><td>Двусторонний Reverse SFTP + SSHFS, <code>ro</code> / <code>rw</code></td></tr>
+    <tr><th scope="row">Клиент</th><td>CLI и Tkinter</td><td>CLI и локальный Web UI, SSE с переподключением</td></tr>
+    <tr><th scope="row">Сандбокс</th><td>Изоляция Docker, сеть отключена</td><td><code>none</code> по умолчанию, <code>allowlist</code> через egress-proxy, очистка по экземпляру</td></tr>
+    <tr><th scope="row">LLM</th><td>Codex bridge / Luna</td><td>OpenAI-compatible HTTP → LiteLLM / DeepSeek 4.1 Flash</td></tr>
+    <tr><th scope="row">Сессии</th><td>Освобождённые сессии занимали слоты</td><td>128 активных сессий, отдельные блокировки создания</td></tr>
+    <tr><th scope="row">CI</th><td>Offline и базовые Docker-проверки</td><td>Playwright, live Docker и smoke replay. В smoke включены Б1–Б9.</td></tr>
+  </tbody></table></div>
+</section>
+<section id="slide-3" aria-labelledby="title-3" hidden>
+  <h2 id="title-3">Архитектура</h2>
+  <figure>
+    <div class="scroll" tabindex="0" aria-label="Прокручиваемая схема архитектуры">
+      <svg class="arch" viewBox="0 0 1200 470" role="img" aria-labelledby="arch-title arch-desc">
+        <title id="arch-title">Машина клиента, Docker Compose и отдельный Worker</title>
+        <desc id="arch-desc">Gateway проверяет токен. Harness вызывает LLM Proxy и Sandbox Manager. Клиент открывает SSH к Mount Manager, операции SFTP идут обратно по туннелю. Точка SSHFS передаётся Worker. Профиль allowlist использует отдельный Egress Proxy.</desc>
+        <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#18563d" stroke-width="1.2"/></marker></defs>
+        <rect class="outer" x="4" y="10" width="239" height="454"/><text class="title" x="20" y="38">Машина клиента</text>
+        <rect class="outer" x="320" y="10" width="721" height="454"/><text class="title" x="338" y="38">Сервер</text>
+        <rect class="compose" x="340" y="55" width="676" height="270"/><text class="title" x="357" y="81">Docker Compose</text>
+        <g text-anchor="middle">
+          <rect x="29" y="55" width="188" height="42"/><text x="123" y="81">Браузер · rah ui</text>
+          <rect x="29" y="117" width="188" height="54"/><text x="123" y="139">Локальный backend</text><text class="minor" x="123" y="158">HTTP-клиент / SSE</text>
+          <rect x="29" y="230" width="188" height="55"/><text x="123" y="253">Reverse SFTP</text><text class="minor" x="123" y="273">root jail · ro / rw</text>
+          <rect x="29" y="320" width="188" height="42"/><text x="123" y="346">Локальная папка</text>
+          <rect x="357" y="117" width="152" height="54"/><text x="433" y="139">gateway</text><text class="minor" x="433" y="158">проверка client token</text>
+          <rect x="590" y="117" width="156" height="54"/><text x="668" y="149">harness</text>
+          <rect x="827" y="117" width="168" height="54"/><text x="911" y="139">llm-proxy</text><text class="minor" x="911" y="158">LLM_API_KEY</text>
+          <rect x="357" y="230" width="152" height="55"/><text x="433" y="253">mount-manager</text><text class="minor" x="433" y="273">SYS_ADMIN · /dev/fuse</text>
+          <rect x="590" y="230" width="156" height="55"/><text x="668" y="263">sandbox-manager</text>
+          <rect x="827" y="230" width="168" height="55"/><text x="911" y="253">egress-proxy</text><text class="minor" x="911" y="273">internal: true</text>
+          <rect x="1083" y="117" width="111" height="54"/><text x="1138" y="139">LiteLLM</text><text class="minor" x="1138" y="158">внешний API</text>
+        </g>
+        <rect class="worker" x="357" y="373" width="638" height="76"/>
+        <text class="title" x="373" y="397">Временный сандбокс · Worker</text>
+        <text class="minor" x="373" y="418">UID 10001 · cap_drop: ALL · read-only rootfs · /work:rslave</text>
+        <text class="minor" x="373" y="438">Без ключа LLM, токенов, Docker socket и доступа к управляющей сети</text>
+        <path class="edge two" d="M123 97V117"/><path class="edge two" d="M123 285V320"/>
+        <path class="edge" d="M217 138H357"/>
+        <path class="edge" d="M357 159H217"/>
+        <path class="edge" d="M217 247H357"/>
+        <path class="edge" d="M357 269H217"/>
+        <path class="edge" d="M509 144H590"/>
+        <path class="edge" d="M746 144H827"/>
+        <path class="edge" d="M995 144H1083"/>
+        <path class="edge" d="M668 171V230"/>
+        <path class="edge" d="M590 258H509"/>
+        <path class="edge" d="M668 285V373"/>
+        <path class="edge" d="M433 285V373"/>
+        <path class="edge" d="M911 373V285"/>
+        <g text-anchor="middle">
+          <text class="minor" x="284" y="130">HTTP/JSON</text><text class="minor" x="284" y="179">SSE</text>
+          <text class="minor" x="284" y="240">Reverse SSH</text><text class="minor" x="284" y="288">SFTP / SSHFS</text>
+          <text class="minor" x="549" y="135">HTTP / SSE</text><text class="minor" x="786" y="135">HTTP/JSON</text><text class="minor" x="1039" y="135">HTTPS</text>
+          <text class="minor" x="712" y="208">HTTP/JSON</text><text class="minor" x="549" y="248">HTTP</text><text class="minor" x="710" y="350">Docker API</text>
+          <text class="minor" x="478" y="350">bind /work</text><text class="minor" x="960" y="350">allowlist</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Sandbox Manager создаёт Worker через Docker API. Доступ к egress-proxy есть только в профиле <code>allowlist</code>.</figcaption>
+  </figure>
+</section>
+<section id="slide-4" aria-labelledby="title-4" hidden>
+  <h2 id="title-4">Агентный цикл и сессия</h2>
+  <ol class="flow" aria-label="Путь запроса"><li>message</li><li>agent_loop</li><li>llm-proxy</li><li>tool dispatch</li><li>Sandbox Worker</li><li>observation</li></ol>
+  <div class="split">
+    <div><h3>Обратная связь</h3><p><code>observation</code> → следующий запрос модели. При <code>exit_code != 0</code> она получает ошибку команды и может исправить шаг.</p></div>
+    <div><h3><code>final → result</code></h3><p>Цикл также завершают <code>cancel</code>, таймаут инструмента, обрыв туннеля, 40 шагов или проверка предела в 300 с между шагами.</p></div>
+  </div>
+  <h3 class="spaced">Жизненный цикл</h3>
+  <ol class="flow" aria-label="Жизненный цикл сессии"><li>provision</li><li>mount</li><li>runs</li><li>release / cancel</li><li>Unmount + удаление Worker</li></ol>
+  <p class="callout">Лимит — 128 активных сессий. <code>release</code> возвращает слот.</p>
+</section>
+<section id="slide-5" aria-labelledby="title-5" hidden>
+  <h2 id="title-5">Reverse SFTP + SSHFS</h2>
+  <ol class="flow" aria-label="Путь файла в сандбокс"><li>Локальная папка</li><li>SFTP root jail<br>ro / rw · блок .git</li><li>Исходящий SSH<br>reverse-туннель</li><li>Mount Manager<br>sshfs · cache=no · rshared</li><li>Worker<br>/work:rslave</li></ol>
+  <div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Операция</th><th scope="col" class="n">Медиана, мс</th><th scope="col" class="n">p95, мс</th></tr></thead><tbody>
+    <tr><th scope="row">Stat + обход дерева</th><td class="n">770,59</td><td class="n">1 132,11</td></tr>
+    <tr><th scope="row">Чтение 16 × 4 КиБ</th><td class="n">813,21</td><td class="n">1 092,97</td></tr>
+    <tr><th scope="row">Чтение 4 МиБ</th><td class="n">130,48</td><td class="n">138,92</td></tr>
+    <tr><th scope="row">Запись 64 КиБ</th><td class="n">25,58</td><td class="n">30,36</td></tr>
+  </tbody></table></div>
+  <p class="callout">При <code>cache=no</code> чтение одного файла 4 МиБ заняло около 130 мс. Чтение 16 мелких — около 813 мс.</p>
+  <p class="source">10 повторов на Windows / WSL2, одна машина. <a href="adr/0004-mounting.md">ADR 0004</a> · <a href="../results/mount-bench.json">Сырые замеры</a></p>
+</section>
+<section id="slide-6" aria-labelledby="title-6" hidden>
+  <h2 id="title-6">Безопасность и цена изоляции</h2>
+  <div class="split">
+    <div>
+      <h3>Сетевые профили</h3>
+      <ul class="list"><li><code>none</code> · сеть отключена по умолчанию.</li><li><code>allowlist</code> · <code>internal</code> → egress-proxy → разрешённые хосты и порты. Внутренние адреса запрещены.</li></ul>
+      <h3 class="spaced">Проверено на Docker</h3>
+      <ul class="list"><li>Квота 1 CPU, OOM сверх 256 МиБ, лимит 64 PID.</li><li><code>ENOSPC</code> на <code>/tmp</code> и <code>/work</code>. Таймаут удаляет дерево процессов.</li><li>Canary-секрет изолирован. Три параллельные сессии и очистка после рестарта Harness.</li></ul>
+    </div>
+    <div>
+      <div class="scroll" tabindex="0"><table><thead><tr><th scope="col">Метрика</th><th scope="col" class="n">Медиана</th><th scope="col" class="n">p95</th></tr></thead><tbody>
+        <tr><th scope="row">Cold start, мс</th><td class="n">2 627,89</td><td class="n">4 624,51</td></tr>
+        <tr><th scope="row">Docker exec, мс</th><td class="n">37,25</td><td class="n">41,44</td></tr>
+        <tr><th scope="row">Idle RAM, МиБ</th><td class="n">4,31</td><td class="n">4,37</td></tr>
+      </tbody></table></div>
+      <p class="source">10 повторов на Docker Engine 25.0.3. <a href="adr/0005-network-policy.md">ADR 0005</a> · <a href="../results/sandbox-bench.json">Сырые замеры</a></p>
+    </div>
+  </div>
+</section>
+<section id="slide-7" aria-labelledby="title-7" hidden>
+  <h2 id="title-7">Тесты, CI и статус БАФ</h2>
+  <div class="split">
+    <div>
+      <h3>Подтверждённые прогоны</h3>
+      <ul class="list">
+        <li><code>uv run pytest</code> · <strong>54</strong> offline, включая Playwright UI.</li>
+        <li><code>make test-ci</code> на Этапе 4 · <strong>53</strong> offline, <strong>16</strong> live Docker, <strong>5/5</strong> smoke replay.</li>
+        <li>Расширенный replay · <strong>37/39</strong>. C1 и C2 упёрлись в таймаут чекера во время сборки Docker. Новый smoke на 9 задач ещё не подтверждён.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>DeepSeek · B5.1 · PASS</h3>
+      <p><strong>28,363 с</strong> по раннеру · <strong>23,717 с</strong> по trace</p>
+      <p><strong>2 175 токенов</strong> · 1 886 вход / 289 выход</p>
+      <p class="proof"><code>list → read → exec(0) → write → completed</code></p>
+      <p class="source">Локальный артефакт <code>results/check-deepseek-b5.1.jsonl</code> и <code>trace.json</code>.</p>
+    </div>
+  </div>
+  <p class="callout plan">До ЧП3 · завершить полный живой БАФ на DeepSeek и подтвердить подключение и монтирование между двумя машинами.</p>
+</section>
+<section id="slide-8" aria-labelledby="title-8" hidden>
+  <h2 id="title-8">План до финальной защиты</h2>
+  <div class="plan"><ol class="list">
+    <li><strong>Две машины / ВМ.</strong> Проверить подключение, Reverse SSH и очистку после сетевого обрыва.</li>
+    <li><strong>DeepSeek.</strong> Выполнить 39 задач × 3 повтора с сохранением JSONL и trace.</li>
+    <li><strong>Три пары «харнес × LLM».</strong> Сравнить на одном наборе pass rate, время, токены и классы отказов.</li>
+    <li><strong>Финальный ADR.</strong> Зафиксировать выбранную пару, альтернативы и компромиссы по результатам матрицы.</li>
+  </ol></div>
+  <p class="legend"><span>Реализовано</span><span>Запланировано к ЧП3</span></p>
+</section>
+</main>
+<footer>
+  <span>Навигация · клавиши ← / →</span>
+  <nav aria-label="Навигация по слайдам">
+    <button id="previous" aria-label="Предыдущий слайд" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+    <output id="counter" aria-live="polite">1 / 8</output>
+    <button id="next" aria-label="Следующий слайд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+  </nav>
+</footer>
+<script>
+const slides = [...document.querySelectorAll("#slides > section")];
+const previous = document.querySelector("#previous");
+const next = document.querySelector("#next");
+const counter = document.querySelector("#counter");
+let index = 0;
+function show(target, setHash = true) {
+  index = Math.max(0, Math.min(target, slides.length - 1));
+  slides.forEach((slide, position) => { slide.hidden = position !== index; });
+  counter.value = (index + 1) + " / " + slides.length;
+  previous.disabled = index === 0;
+  next.disabled = index === slides.length - 1;
+  if (setHash) history.replaceState(null, "", "#" + slides[index].id);
+  window.scrollTo(0, 0);
+}
+function restore() {
+  const target = slides.findIndex(slide => "#" + slide.id === location.hash);
+  show(target < 0 ? 0 : target, false);
+}
+previous.addEventListener("click", () => show(index - 1));
+next.addEventListener("click", () => show(index + 1));
+window.addEventListener("hashchange", restore);
+window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    show(index + (event.key === "ArrowRight" ? 1 : -1));
+  }
+});
+restore();
+</script>
+</body>
+</html>

@@ -44,7 +44,8 @@ def test_loop_events_idempotency_and_owner(monkeypatch):
         harness.result(sid, "bob")
     assert caught.value.status_code == 404
     client = TestClient(harness.app)
-    headers = {"Authorization": "Bearer test-internal-token", "X-Schema-Version": "0", "X-Owner": "alice", "Last-Event-ID": "2"}
+    from rah.common import headers as internal_headers
+    headers = {**internal_headers("alice"), "Last-Event-ID": "2"}
     replay = client.get(f"/v0/sessions/{sid}/events", headers=headers)
     assert "id: 1\n" not in replay.text and "id: 3\n" in replay.text
 
@@ -147,7 +148,8 @@ def test_tool_previews_are_opt_in_live_only_and_owner_scoped(monkeypatch):
     monkeypatch.setattr(harness, "sessions", {sid: session})
     detail = harness.tool_preview({"command": "private argument"}, {"stdout": "private output"})
     harness.emit(session, "tool", {"tool": "exec", "exit_code": 0}, detail)
-    headers = {"Authorization": "Bearer test-internal-token", "X-Schema-Version": "0", "X-Owner": "owner"}
+    from rah.common import headers as internal_headers
+    headers = internal_headers("owner")
     with TestClient(harness.app) as client:
         base = f"/v0/sessions/{sid}"
         plain = client.get(base + "/events", headers=headers)

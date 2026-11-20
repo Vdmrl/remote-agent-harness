@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from rah import sandbox, worker
-from rah.common import path_ok
+from rah.common import headers, path_ok
 
 
 def test_fixture_archive_only_bounded_relative_regular_files():
@@ -47,7 +47,7 @@ def test_binary_tools_and_symlink_escape(tmp_path, monkeypatch):
 def test_auth_version_rejected_before_operation():
     client = TestClient(sandbox.app)
     assert client.post("/v0/sessions", json={}).status_code == 401
-    assert client.post("/v0/sessions", json={}, headers={"Authorization": "Bearer test-internal-token", "X-Schema-Version": "99"}).status_code == 400
+    assert client.post("/v0/sessions", json={}, headers={**headers(), "X-Schema-Version": "99"}).status_code == 400
 
 
 def test_manager_idempotency_and_error_result(monkeypatch):

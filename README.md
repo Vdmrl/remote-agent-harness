@@ -42,7 +42,7 @@ uv run rah-baf --tasks all --repeat 3 --output results/real.jsonl
 
 The runner covers fifteen B1–B5 tasks with clean fixtures, hidden checkers, JSONL outcomes and sanitized trace metadata. Replay is explicitly synthetic infrastructure evidence. It does not measure model quality. [BAF details](docs/baf.md), [verification report](docs/report.md).
 
-For an OpenAI-compatible provider, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` to the full chat-completions endpoint, `LLM_API_KEY` and `LLM_MODEL` in `.env`, then recreate llm-proxy. Credentials remain in llm-proxy; no sandbox receives them. For existing local Codex ChatGPT access, follow the [optional Luna bridge setup](docs/harness.md#optional-local-codex-bridge). Luna is the chosen development model; course eligibility is not established by these runs.
+For live inference with an OpenAI-compatible provider, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` (a `/v1` base URL or a full chat-completions endpoint), `LLM_API_KEY` and `LLM_MODEL` in `.env`, then recreate `llm-proxy`. The model defaults to `deepseek-4.1-flash`. Use the exact ID served by your provider. See the [HTTP provider configuration](docs/harness.md#openai-compatible-http-provider) for response formats and usage reporting.
 
 ```bash
 docker compose down -v --remove-orphans

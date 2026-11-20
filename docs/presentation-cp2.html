@@ -16,11 +16,13 @@ p{max-width:69ch}a{color:var(--green);text-underline-offset:.18em}a:hover{text-d
 .cover,.split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,4vw,3.7rem)}.cover{grid-template-columns:1.35fr 1fr;align-items:end;padding:clamp(1.5rem,7vh,5rem) 0}.sub{margin-top:.6rem;color:var(--green);font-size:clamp(1.4rem,4vw,2.7rem);font-weight:650}.cover dl{border-top:2px solid var(--green);margin:0;padding-top:1rem}.cover dt{color:var(--muted);font-size:.82rem}.cover dd{margin:.18rem 0 .85rem}
 .scroll{overflow-x:auto}.scroll:focus-visible{outline-offset:-3px}table{border-collapse:collapse;width:100%;text-align:left;font-size:clamp(.84rem,1.6vw,1rem)}th,td{border-bottom:1px solid var(--rule);padding:.58rem .68rem;vertical-align:top}thead{color:var(--green);background:var(--tint)}.n{text-align:right;white-space:nowrap}
 figure svg{width:100%;min-width:950px;max-height:58vh;display:block}.arch text{fill:var(--ink);font-size:16px}.arch .minor{font-size:13px;fill:var(--muted)}.arch .title{font-size:17px;font-weight:700}.arch rect{stroke:var(--line);stroke-width:1.5;fill:var(--white);rx:5}.arch .outer{fill:none}.arch .compose{fill:var(--tint);stroke:var(--green)}.arch .worker{stroke:var(--green);stroke-width:2}.edge{fill:none;stroke:var(--green);stroke-width:1.6;marker-end:url(#arrow)}.two{marker-start:url(#arrow)}
+.cycle .edge{marker-end:url(#cycle-arrow)}.cycle .decision{fill:var(--tint);stroke:var(--green);stroke-width:1.5}
 .flow{display:flex;align-items:stretch;gap:1.35rem;list-style:none;padding:0;margin:.65rem 0 1rem}.flow li{flex:1;min-width:0;position:relative;display:grid;place-content:center;text-align:center;padding:.6rem .4rem;border:1px solid var(--line);background:var(--white);font-size:.86rem}.flow li+li::before{content:"→";position:absolute;left:-1.12rem;top:50%;translate:0 -50%;color:var(--green);font-weight:700}
 .list{padding-left:1.15rem;margin:0}.list li+li{margin-top:.46rem}.spaced{margin-top:1.15rem}.callout,.plan{padding:.7rem .86rem;margin-top:.85rem}.callout{color:var(--green);background:var(--tint)}.plan{border:1px dashed var(--green)}.plan li+li{margin-top:.85rem}.source,figcaption{color:var(--muted);font-size:.82rem;margin-top:.6rem}.proof{margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--rule)}
-.legend{display:flex;flex-wrap:wrap;gap:1rem;color:var(--muted);font-size:.82rem;margin-top:.85rem}.legend span::before{content:"";display:inline-block;width:22px;height:10px;border:1px solid var(--green);margin-right:.4rem}.legend span+span::before{border-style:dashed}
 nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:center;min-width:2.6rem;min-height:2.45rem;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--green);cursor:pointer}button:hover:not(:disabled){background:var(--tint)}button:disabled{opacity:.37;cursor:default}button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}output{min-width:5ch;text-align:center;color:var(--ink)}
 @media(max-width:760px){.cover,.split{grid-template-columns:1fr}.flow{flex-wrap:wrap;gap:.45rem}.flow li{flex:1 0 27%;overflow-wrap:anywhere}.flow li+li::before{display:none}figure svg{max-height:none}th,td{padding:.46rem .4rem}}
+#title-8{text-wrap:balance}
+@media(min-width:761px) and (max-height:760px){#slide-3 figure svg{max-height:51vh}}
 @media print{body{display:block;background:white}header,footer{display:none}main{width:100%;padding:0}section,section[hidden]{display:block;break-after:page;padding:.5cm 0}section:last-child{break-after:auto}figure svg{min-width:0;max-height:none}.scroll{overflow:visible}}
 </style>
 </head>
@@ -43,7 +45,7 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
     <tr><th scope="row">Сандбокс</th><td>Изоляция Docker, сеть отключена</td><td><code>none</code> по умолчанию, <code>allowlist</code> через egress-proxy, очистка по экземпляру</td></tr>
     <tr><th scope="row">LLM</th><td>Codex bridge / Luna</td><td>OpenAI-compatible HTTP → LiteLLM / DeepSeek 4.1 Flash</td></tr>
     <tr><th scope="row">Сессии</th><td>Освобождённые сессии занимали слоты</td><td>128 активных сессий, отдельные блокировки создания</td></tr>
-    <tr><th scope="row">CI</th><td>Offline и базовые Docker-проверки</td><td>Playwright, live Docker и smoke replay. В smoke включены Б1–Б9.</td></tr>
+    <tr><th scope="row">CI</th><td>Offline и базовые Docker-проверки</td><td>Playwright UI, live Docker и smoke replay (5/5 подтверждено, расширение до Б1–Б9 в работе)</td></tr>
   </tbody></table></div>
 </section>
 <section id="slide-3" aria-labelledby="title-3" hidden>
@@ -52,7 +54,7 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
     <div class="scroll" tabindex="0" aria-label="Прокручиваемая схема архитектуры">
       <svg class="arch" viewBox="0 0 1200 470" role="img" aria-labelledby="arch-title arch-desc">
         <title id="arch-title">Машина клиента, Docker Compose и отдельный Worker</title>
-        <desc id="arch-desc">Gateway проверяет токен. Harness вызывает LLM Proxy и Sandbox Manager. Клиент открывает SSH к Mount Manager, операции SFTP идут обратно по туннелю. Точка SSHFS передаётся Worker. Профиль allowlist использует отдельный Egress Proxy.</desc>
+        <desc id="arch-desc">Gateway проверяет токен. Harness вызывает LLM Proxy и Sandbox Manager. Клиент открывает SSH к Mount Manager, операции SFTP идут обратно по туннелю. Точка SSHFS передаётся Worker. Профиль allowlist использует отдельный Egress Proxy. Harness хранит события сессии в памяти и отдаёт их по API для выгрузки.</desc>
         <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#18563d" stroke-width="1.2"/></marker></defs>
         <rect class="outer" x="4" y="10" width="239" height="454"/><text class="title" x="20" y="38">Машина клиента</text>
         <rect class="outer" x="320" y="10" width="721" height="454"/><text class="title" x="338" y="38">Сервер</text>
@@ -67,6 +69,7 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
           <rect x="827" y="117" width="168" height="54"/><text x="911" y="139">llm-proxy</text><text class="minor" x="911" y="158">LLM_API_KEY</text>
           <rect x="357" y="230" width="152" height="55"/><text x="433" y="253">mount-manager</text><text class="minor" x="433" y="273">SYS_ADMIN · /dev/fuse</text>
           <rect x="590" y="230" width="156" height="55"/><text x="668" y="263">sandbox-manager</text>
+          <rect x="768" y="181" width="227" height="40"/><text x="881" y="199">Логи / JSONL-трейсы</text><text class="minor" x="881" y="215">события сессии в памяти</text>
           <rect x="827" y="230" width="168" height="55"/><text x="911" y="253">egress-proxy</text><text class="minor" x="911" y="273">internal: true</text>
           <rect x="1083" y="117" width="111" height="54"/><text x="1138" y="139">LiteLLM</text><text class="minor" x="1138" y="158">внешний API</text>
         </g>
@@ -83,6 +86,7 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
         <path class="edge" d="M746 144H827"/>
         <path class="edge" d="M995 144H1083"/>
         <path class="edge" d="M668 171V230"/>
+        <path class="edge" d="M746 163H804V181"/>
         <path class="edge" d="M590 258H509"/>
         <path class="edge" d="M668 285V373"/>
         <path class="edge" d="M433 285V373"/>
@@ -96,16 +100,44 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
         </g>
       </svg>
     </div>
-    <figcaption>Sandbox Manager создаёт Worker через Docker API. Доступ к egress-proxy есть только в профиле <code>allowlist</code>.</figcaption>
+    <figcaption>Sandbox Manager создаёт Worker через Docker API. Доступ к egress-proxy есть только в профиле <code>allowlist</code>. Harness отдаёт trace по API. Раннер сохраняет <code>trace.json</code> и сводку JSONL.</figcaption>
   </figure>
 </section>
 <section id="slide-4" aria-labelledby="title-4" hidden>
   <h2 id="title-4">Агентный цикл и сессия</h2>
-  <ol class="flow" aria-label="Путь запроса"><li>message</li><li>agent_loop</li><li>llm-proxy</li><li>tool dispatch</li><li>Sandbox Worker</li><li>observation</li></ol>
-  <div class="split">
-    <div><h3>Обратная связь</h3><p><code>observation</code> → следующий запрос модели. При <code>exit_code != 0</code> она получает ошибку команды и может исправить шаг.</p></div>
-    <div><h3><code>final → result</code></h3><p>Цикл также завершают <code>cancel</code>, таймаут инструмента, обрыв туннеля, 40 шагов или проверка предела в 300 с между шагами.</p></div>
-  </div>
+  <figure class="cycle">
+    <div class="scroll" tabindex="0" aria-label="Прокручиваемая схема агентного цикла">
+      <svg class="arch" viewBox="0 0 1200 306" role="img" aria-labelledby="cycle-title cycle-desc">
+        <title id="cycle-title">Агентный цикл и ветви завершения</title>
+        <desc id="cycle-desc">Сообщение поступает в agent_loop и через llm-proxy приводит к выбору tool или final. Наблюдение после вызова Worker возвращается в agent_loop даже при ненулевом коде выхода. Final завершает запуск успешно. Сбой, отмена или исчерпание лимита ведут к отдельному результату.</desc>
+        <defs><marker id="cycle-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1L7 4L1 7" fill="none" stroke="var(--green)" stroke-width="1.2"/></marker></defs>
+        <g text-anchor="middle">
+          <rect x="20" y="18" width="122" height="54"/><text x="81" y="50">message</text>
+          <rect class="compose" x="191" y="18" width="181" height="54"/><text x="281" y="42">agent_loop</text><text class="minor" x="281" y="61">контекст</text>
+          <rect x="417" y="18" width="139" height="54"/><text x="487" y="50">llm-proxy</text>
+          <path class="decision" d="M600 45L680 12L760 45L680 78Z"/><text x="680" y="50">tool / final</text>
+          <rect x="838" y="18" width="170" height="54"/><text x="923" y="50">tool dispatch</text>
+          <rect x="838" y="110" width="170" height="52"/><text x="923" y="142">Sandbox Worker</text>
+          <rect x="821" y="190" width="355" height="56"/><text x="999" y="216">observation</text><text class="minor" x="999" y="234">stdout, stderr, exit_code</text>
+          <rect class="compose" x="580" y="110" width="200" height="52"/><text x="680" y="142">result (completed)</text>
+          <rect x="200" y="190" width="365" height="56"/><text x="382" y="213">cancel / timeout / обрыв туннеля</text><text class="minor" x="382" y="234">40 шагов / 300 с</text>
+          <rect class="compose" x="596" y="190" width="194" height="56"/><text x="693" y="213">result</text><text class="minor" x="693" y="234">failed / cancelled</text>
+          <text class="minor" x="798" y="35">tool</text><text class="minor" x="705" y="98">final</text>
+          <text class="minor" x="583" y="271">exit_code != 0 тоже возвращается модели</text>
+        </g>
+        <path class="edge" d="M142 45H191"/>
+        <path class="edge" d="M372 45H417"/>
+        <path class="edge" d="M556 45H600"/>
+        <path class="edge" d="M760 45H838"/>
+        <path class="edge" d="M923 72V110"/>
+        <path class="edge" d="M923 162V190"/>
+        <path class="edge" d="M680 78V110"/>
+        <path class="edge" d="M341 72V190"/>
+        <path class="edge" d="M565 218H596"/>
+        <path class="edge" d="M999 246V284H168V96H275V72"/>
+      </svg>
+    </div>
+  </figure>
   <h3 class="spaced">Жизненный цикл</h3>
   <ol class="flow" aria-label="Жизненный цикл сессии"><li>provision</li><li>mount</li><li>runs</li><li>release / cancel</li><li>Unmount + удаление Worker</li></ol>
   <p class="callout">Лимит — 128 активных сессий. <code>release</code> возвращает слот.</p>
@@ -148,29 +180,39 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
       <h3>Подтверждённые прогоны</h3>
       <ul class="list">
         <li><code>uv run pytest</code> · <strong>54</strong> offline, включая Playwright UI.</li>
-        <li><code>make test-ci</code> на Этапе 4 · <strong>53</strong> offline, <strong>16</strong> live Docker, <strong>5/5</strong> smoke replay.</li>
+        <li>Полный <code>make test-ci</code> · <strong>53</strong> offline, <strong>16</strong> live Docker, <strong>5/5</strong> smoke replay.</li>
         <li>Расширенный replay · <strong>37/39</strong>. C1 и C2 упёрлись в таймаут чекера во время сборки Docker. Новый smoke на 9 задач ещё не подтверждён.</li>
       </ul>
     </div>
     <div>
       <h3>DeepSeek · B5.1 · PASS</h3>
-      <p><strong>28,363 с</strong> по раннеру · <strong>23,717 с</strong> по trace</p>
+      <p><strong>28,4 с</strong></p>
       <p><strong>2 175 токенов</strong> · 1 886 вход / 289 выход</p>
       <p class="proof"><code>list → read → exec(0) → write → completed</code></p>
-      <p class="source">Локальный артефакт <code>results/check-deepseek-b5.1.jsonl</code> и <code>trace.json</code>.</p>
+      <p class="source">Контрольный живой прогон до кодфриза.</p>
     </div>
   </div>
-  <p class="callout plan">До ЧП3 · завершить полный живой БАФ на DeepSeek и подтвердить подключение и монтирование между двумя машинами.</p>
 </section>
 <section id="slide-8" aria-labelledby="title-8" hidden>
-  <h2 id="title-8">План до финальной защиты</h2>
-  <div class="plan"><ol class="list">
-    <li><strong>Две машины / ВМ.</strong> Проверить подключение, Reverse SSH и очистку после сетевого обрыва.</li>
-    <li><strong>DeepSeek.</strong> Выполнить 39 задач × 3 повтора с сохранением JSONL и trace.</li>
-    <li><strong>Три пары «харнес × LLM».</strong> Сравнить на одном наборе pass rate, время, токены и классы отказов.</li>
-    <li><strong>Финальный ADR.</strong> Зафиксировать выбранную пару, альтернативы и компромиссы по результатам матрицы.</li>
-  </ol></div>
-  <p class="legend"><span>Реализовано</span><span>Запланировано к ЧП3</span></p>
+  <h2 id="title-8">План: хвосты ЧП2 → Чекпоинт 3 (финальная защита)</h2>
+  <div class="split">
+    <div class="plan">
+      <h3>Ближайшие шаги (хвосты ЧП2)</h3>
+      <ol class="list">
+        <li>Довести replay до <strong>39/39</strong> (фикс C1/C2) и подтвердить <strong>9/9</strong> smoke в GitHub Actions.</li>
+        <li>Проверить Reverse SFTP + SSHFS на двух машинах (клиент + Linux ВМ) и повторить замеры ФС.</li>
+        <li>Прогнать полный живой БАФ (39 задач) на DeepSeek 4.1 Flash и сохранить JSONL.</li>
+      </ol>
+    </div>
+    <div class="plan">
+      <h3>К финальной защите (ЧП3)</h3>
+      <ol class="list">
+        <li>Подключить минимум три пары «харнес × LLM» при фиксированной среде.</li>
+        <li>Собрать матрицу «БАФ × пара» (3 повтора, pass rate, время, токены) и проверить свойство базиса на C1–C4.</li>
+        <li>Оформить финальный ADR выбора пары и итоговый доклад.</li>
+      </ol>
+    </div>
+  </div>
 </section>
 </main>
 <footer>

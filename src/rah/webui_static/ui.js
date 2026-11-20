@@ -305,6 +305,11 @@ byId("directory-form").addEventListener("submit", event => {
   event.preventDefault();
   openDirectory(byId("directory-path").value);
 });
+byId("directory-path").addEventListener("input", () => {
+  // Keep a pending directory response from overwriting a path being typed.
+  directoryVersion += 1;
+  byId("choose-directory").disabled = true;
+});
 byId("choose-directory").addEventListener("click", () => {
   byId("folder").value = chosenFolder;
   picker.close();
@@ -313,7 +318,9 @@ byId("choose-directory").addEventListener("click", () => {
 
 window.addEventListener("pagehide", () => {
   stopStream();
-  fetch("/local/disconnect", { method: "POST", keepalive: true, headers: { "X-RAH-UI": apiKey } }).catch(() => {});
+  if (!navigator.sendBeacon("/local/pagehide", apiKey)) {
+    fetch("/local/disconnect", { method: "POST", keepalive: true, headers: { "X-RAH-UI": apiKey } }).catch(() => {});
+  }
 });
 
 // Preserve the browser's cursor and outstanding result while refreshing the tunnel status.
@@ -322,7 +329,12 @@ setInterval(async () => {
   const sid = settings.session_id;
   try {
     const state = await api("state");
-    if (settings.session_id !== sid || state.session_id !== sid) return;
+    if (settings.session_id !== sid || acting) return;
+    if (!state.connected) {
+      adopt(state);
+      return;
+    }
+    if (state.session_id !== sid) return;
     settings.tunnel = state.tunnel;
     render();
   } catch { /* The stream supplies connection feedback. */ }

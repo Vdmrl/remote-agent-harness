@@ -1,7 +1,7 @@
 """Loopback-only browser client. The local process owns the reverse SSH tunnel."""
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from hmac import compare_digest
 import ipaddress
 import os
@@ -61,6 +61,7 @@ class LocalSession:
         self.run = None
         self.outcome = None
         self.last_result = None
+        self.last_seen = time.monotonic()
 
     def state(self):
         return {
@@ -88,8 +89,10 @@ class LocalSession:
         elif sid is not None:
             await asyncio.to_thread(self.client.release, sid)
 
-    async def disconnect(self):
+    async def disconnect(self, idle_seconds=None):
         async with self.lock:
+            if idle_seconds is not None and time.monotonic() - self.last_seen < idle_seconds:
+                return
             if self.client is not None:
                 try:
                     await self.close_workspace()
@@ -98,17 +101,28 @@ class LocalSession:
                     self.client = None
 
 
-def create_app(server="http://localhost:8080", token=""):
+def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
     session = LocalSession()
     browser_key = secrets.token_urlsafe(32)
+    unload_path = "/local/pagehide"
+
+    async def reap_idle_session():
+        while True:
+            await asyncio.sleep(min(15, idle_seconds / 2))
+            with suppress(asyncssh.Error, httpx.HTTPError, OSError, ValueError):
+                await session.disconnect(idle_seconds)
 
     @asynccontextmanager
     async def lifespan(app):
-        yield
+        reaper = asyncio.create_task(reap_idle_session())
         try:
-            await session.disconnect()
-        except (asyncssh.Error, httpx.HTTPError, OSError, ValueError):
-            pass
+            yield
+        finally:
+            reaper.cancel()
+            with suppress(asyncio.CancelledError):
+                await reaper
+            with suppress(asyncssh.Error, httpx.HTTPError, OSError, ValueError):
+                await session.disconnect()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -125,11 +139,14 @@ def create_app(server="http://localhost:8080", token=""):
             origin and origin != f"{request.url.scheme}://{request.url.netloc}"
         ):
             return JSONResponse({"detail": "Only local browser requests are allowed."}, status_code=403)
-        if request.url.path.startswith("/local/") and not compare_digest(
-            request.headers.get("x-rah-ui", "").encode(), browser_key.encode(),
-        ):
-            return JSONResponse({"detail": "Invalid local UI session."}, status_code=403)
+        authenticated = request.url.path.startswith("/local/") and request.url.path != unload_path
+        if authenticated:
+            if not compare_digest(request.headers.get("x-rah-ui", "").encode(), browser_key.encode()):
+                return JSONResponse({"detail": "Invalid local UI session."}, status_code=403)
+            session.last_seen = time.monotonic()
         response = await call_next(request)
+        if authenticated:
+            session.last_seen = time.monotonic()
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
@@ -197,6 +214,13 @@ def create_app(server="http://localhost:8080", token=""):
     async def disconnect():
         await session.disconnect()
         return session.state()
+
+    @app.post(unload_path, status_code=204)
+    async def pagehide(request: Request):
+        # A same-origin beacon can be delivered after the document is discarded.
+        if not compare_digest(await request.body(), browser_key.encode()):
+            raise HTTPException(403, "Invalid local UI session.")
+        await session.disconnect()
 
     @app.post("/local/mount")
     async def mount(body: MountFolder):

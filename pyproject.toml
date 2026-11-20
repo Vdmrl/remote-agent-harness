@@ -17,7 +17,10 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest==8.4.2"]
+dev = [
+    "playwright==1.56.0",
+    "pytest==8.4.2",
+]
 
 [project.scripts]
 rah = "rah.client:main"

@@ -9,6 +9,7 @@ jobs:
         with:
           version: "0.11.13"
           python-version: "3.12"
+      - run: uv run --locked playwright install --with-deps chromium
       - run: make test-ci
   mounted-workspace:
     runs-on: ubuntu-24.04

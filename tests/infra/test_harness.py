@@ -140,6 +140,25 @@ def test_release_frees_a_session_slot(monkeypatch):
     assert caught.value.status_code == 429
 
 
+def test_tool_previews_are_opt_in_live_only_and_owner_scoped(monkeypatch):
+    sid = "session"
+    session = {"owner": "owner", "events": [], "operations": {}}
+    monkeypatch.setattr(harness, "sessions", {sid: session})
+    detail = harness.tool_preview({"command": "private argument"}, {"stdout": "private output"})
+    harness.emit(session, "tool", {"tool": "exec", "exit_code": 0}, detail)
+    headers = {"Authorization": "Bearer test-internal-token", "X-Schema-Version": "0", "X-Owner": "owner"}
+    with TestClient(harness.app) as client:
+        base = f"/v0/sessions/{sid}"
+        plain = client.get(base + "/events", headers=headers)
+        verbose = client.get(base + "/events?details=true", headers=headers)
+        trace = client.get(base + "/trace", headers=headers)
+        forbidden = client.get(base + "/events?details=true", headers={**headers, "X-Owner": "other"})
+    assert "private" not in plain.text and "private" not in trace.text
+    assert "private argument" in verbose.text and "private output" in verbose.text
+    assert forbidden.status_code == 404 and "private" not in forbidden.text
+    assert len(harness.tool_preview({}, {"stdout": "x" * 10000})["stdout"]) < 2100
+
+
 def test_mount_loss_finishes_run_and_releases_session(monkeypatch):
     op = {"request_id": "one", "state": "running"}
     s = {"owner": "owner", "events": [], "operations": {"one": op},

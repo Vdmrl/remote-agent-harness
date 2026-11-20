@@ -11,6 +11,14 @@ RUN useradd --uid 10001 --create-home runtime
 USER 10001:10001
 CMD ["uvicorn", "rah.gateway:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
 
+FROM python:3.12.12-slim-bookworm AS mount-manager
+RUN apt-get update && apt-get install -y --no-install-recommends sshfs openssh-client util-linux && rm -rf /var/lib/apt/lists/*
+COPY --from=runtime /app /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
+WORKDIR /app
+USER 0:0
+CMD ["uvicorn", "rah.mount_manager:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
 FROM python:3.12.12-slim-bookworm AS sandbox
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY src/rah/__init__.py src/rah/worker.py /opt/rah/

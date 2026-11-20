@@ -60,7 +60,10 @@ def provision(body: dict, x_owner: str = Header(default="")):
     if not x_owner:
         raise HTTPException(403, "missing owner")
     rid = body.get("request_id")
-    fingerprint = hashlib.sha256(json.dumps(body.get("files", {}), sort_keys=True).encode()).hexdigest()
+    workspace = {"files": body.get("files", {})}
+    if body.get("workspace_mode") == "mount":
+        workspace.update(workspace_mode="mount", mount_mode=body["mount_mode"])
+    fingerprint = hashlib.sha256(json.dumps(workspace, sort_keys=True).encode()).hexdigest()
     with lock:
         key = (x_owner, rid)
         if rid and key in provisions:
@@ -77,9 +80,26 @@ def provision(body: dict, x_owner: str = Header(default="")):
         s = sessions[sid]
         if not s["provisioned"]:
             # Retain the reserved ID after an ambiguous response; retry only this identity.
-            remote(SANDBOX + "/v0/sessions", "POST", {"session_id": sid, "files": body.get("files", {})})
+            result = remote(SANDBOX + "/v0/sessions", "POST", {"session_id": sid, **workspace})
+            if "mount_mode" in workspace:
+                s["mount"] = result["mount"]
+                s["mount_attached"] = False
             s["provisioned"] = True
-    return {"version": "0", "session_id": sid}
+    result = {"version": "0", "session_id": sid}
+    if s.get("mount"):
+        result["mount"] = s["mount"]
+    return result
+
+
+@app.post("/v0/sessions/{sid}/attach")
+def attach(sid: str, body: dict, x_owner: str = Header(default="")):
+    validate_payload("client-server", "attach", body)
+    s = owned(sid, x_owner)
+    if not s.get("mount") or s["released"] or s["cancelled"]:
+        raise HTTPException(409, "mount session unavailable")
+    result = remote(SANDBOX + f"/v0/sessions/{sid}/attach", "POST", body)
+    s["mount_attached"] = True
+    return result
 
 
 def agent_loop(sid, s, op, body):
@@ -156,6 +176,8 @@ def run(sid: str, body: dict, x_owner: str = Header(default="")):
             return {k: v for k, v in op.items() if k != "fingerprint"}
         if s["released"] or s["cancelled"] or any(o["state"] == "running" for o in s["operations"].values()):
             raise HTTPException(409, "session released, cancelled or busy")
+        if s.get("mount") and not s["mount_attached"]:
+            raise HTTPException(409, "workspace mount is not attached")
         op = {"version": "0", "request_id": rid, "state": "running", "fingerprint": fingerprint}
         s["operations"][rid] = op
         s["result"] = None

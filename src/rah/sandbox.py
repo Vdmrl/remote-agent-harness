@@ -11,9 +11,10 @@ import time
 import uuid
 
 import docker
+from docker.types import Mount
 from fastapi import HTTPException
 
-from rah.common import MAX_BYTES, MAX_FILES, MAX_OUTPUT, app_for, path_ok, validate_payload
+from rah.common import MAX_BYTES, MAX_FILES, MAX_OUTPUT, app_for, path_ok, remote, validate_payload
 
 app = app_for("sandbox-manager")
 sessions = {}
@@ -33,14 +34,21 @@ def ready():
 app.state.health = ready
 
 
-def create_container(sid):
+def create_container(sid, mount_mode=None):
     client = engine()
     name = "rah-" + sid
+    tmpfs = {"/tmp": "rw,noexec,nosuid,nodev,size=8m,uid=10001,gid=10001,mode=0700"}
+    mounts = []
+    if mount_mode:
+        source = os.environ.get("MOUNT_ROOT", "/tmp/rah-workspace-mounts").rstrip("/") + "/" + sid
+        mounts.append(Mount("/work", source, type="bind", read_only=mount_mode == "ro", propagation="rslave"))
+    else:
+        tmpfs["/work"] = "rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700"
     try:
         return client.containers.run(os.environ.get("SANDBOX_IMAGE", "remote-agent-harness-sandbox:0.1.0"), detach=True, name=name,
             user="10001:10001", network_mode="none", read_only=True, cap_drop=["ALL"], security_opt=["no-new-privileges:true"],
             mem_limit="256m", memswap_limit="256m", nano_cpus=1_000_000_000, pids_limit=64,
-            tmpfs={"/work": "rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700", "/tmp": "rw,noexec,nosuid,nodev,size=8m,uid=10001,gid=10001,mode=0700"},
+            tmpfs=tmpfs, mounts=mounts,
             labels={"rah.sandbox": "checkpoint-one"}, environment={"PYTHONDONTWRITEBYTECODE": "1"})
     except Exception as exc:
         # A create response can time out after Docker created the named container.
@@ -81,12 +89,22 @@ def session(sid):
     return sessions[sid]
 
 
-def destroy(s):
+def mount_request(sid, action="", body=None):
+    url = os.environ.get("MOUNT_MANAGER_URL", "http://mount-manager:8000") + f"/v0/mounts/{sid}{action}"
+    return remote(url, "GET" if body is None else "POST", body, timeout=20)
+
+
+def destroy(s, release_mount=True):
     if not s.get("removed"):
-        try:
-            s["container"].remove(force=True)
-        except docker.errors.NotFound:
-            pass
+        if s["container"] is not None:
+            try:
+                s["container"].remove(force=True)
+            except docker.errors.NotFound:
+                pass
+        if s.get("mount") and release_mount:
+            mount_request(s["mount"]["session_id"], "/release", {})
+        if s.get("mount"):
+            s["operations"].clear()
         s["removed"] = True
 
 
@@ -110,12 +128,18 @@ def provision(body: dict):
     sid = body.get("session_id", "")
     if not re.fullmatch(r"[a-f0-9]{32}", sid):
         raise ValueError("invalid session id")
-    fingerprint = hashlib.sha256(archive).hexdigest()
+    mode = body.get("mount_mode") if body.get("workspace_mode") == "mount" else None
+    fingerprint = hashlib.sha256(archive + (mode or "seed").encode()).hexdigest()
     with lock:
         if sid in sessions:
             if sessions[sid]["fingerprint"] != fingerprint:
                 raise HTTPException(409, "session id reused with different fixtures")
-            return {"version": "0", "session_id": sid}
+            return provision_result(sid, sessions[sid])
+        if mode:
+            ticket = mount_request(sid, body={"mount_mode": mode})
+            sessions[sid] = {"container": None, "operations": {}, "fingerprint": fingerprint,
+                             "removed": False, "busy": False, "mount": ticket, "mode": mode}
+            return provision_result(sid, sessions[sid])
         container = create_container(sid)
         value = {"container": container, "operations": {}, "fingerprint": fingerprint, "removed": False, "busy": False}
         try:
@@ -138,6 +162,45 @@ def provision(body: dict):
             raise HTTPException(502, {"error": {"type": "sandbox", "message": "fixture provisioning failed"}}) from exc
         sessions[sid] = value
     return {"version": "0", "session_id": sid}
+
+
+def provision_result(sid, state):
+    result = {"version": "0", "session_id": sid}
+    if state.get("mount"):
+        result["mount"] = state["mount"]
+    return result
+
+
+@app.post("/v0/sessions/{sid}/attach")
+def attach(sid: str, body: dict):
+    validate_payload("harness-sandbox", "attach", body)
+    s = session(sid)
+    with lock:
+        if not s.get("mount") or s["removed"]:
+            raise HTTPException(409, "mount session unavailable")
+        mount_request(sid, "/attach", body)
+        if s["container"] is None:
+            try:
+                s["container"] = create_container(sid, s["mode"])
+                code, output = s["container"].exec_run(
+                    ["python", "-c", "print(any(l.split()[4] == '/work' and ' - fuse.sshfs ' in l "
+                     "for l in open('/proc/self/mountinfo')))"], user="10001:10001",
+                )
+                if code or output.strip() != b"True":
+                    raise RuntimeError("worker cannot see SSHFS through the propagated bind")
+            except Exception as exc:
+                destroy(s)
+                raise HTTPException(502, "mounted worker unavailable") from exc
+    return {"version": "0", "state": "mounted"}
+
+
+def mount_active(s):
+    if not s.get("mount"):
+        return True
+    try:
+        return mount_request(s["mount"]["session_id"])["state"] == "mounted"
+    except HTTPException:
+        return False
 
 
 def execute(s, body):
@@ -198,7 +261,14 @@ def exec_tool(sid: str, body: dict):
         s["operations"][rid] = op
         s["busy"] = True
     try:
-        result = execute(s, body)
+        if s.get("mount") and (s["container"] is None or not mount_active(s)):
+            destroy(s)
+            result = {"error": {"type": "sandbox", "message": "workspace tunnel disconnected"}}
+        else:
+            result = execute(s, body)
+            if s.get("mount") and (s["removed"] or not mount_active(s)):
+                destroy(s)
+                result = {"error": {"type": "sandbox", "message": "workspace tunnel disconnected"}}
     except ValueError as exc:
         result = {"error": {"type": "tool", "message": str(exc)}}
     except Exception:
@@ -220,6 +290,8 @@ def operation(sid: str, rid: str):
 @app.post("/v0/sessions/{sid}/collect")
 def collect(sid: str, body: dict):
     validate_payload("harness-sandbox", "collect", body)
+    if session(sid).get("mount"):
+        raise HTTPException(409, "workspace files already reside on the client")
     return exec_tool(sid, {"request_id": body["request_id"], "tool": "collect", "timeout": 15})
 
 
@@ -228,3 +300,11 @@ def collect(sid: str, body: dict):
 def release(sid: str):
     destroy(session(sid))
     return {"version": "0", "state": "released", "artifacts_lost": True}
+
+
+@app.post("/v0/sessions/{sid}/mount-lost")
+def mount_lost(sid: str):
+    s = session(sid)
+    if s.get("mount"):
+        destroy(s, release_mount=False)
+    return {"version": "0", "state": "released"}

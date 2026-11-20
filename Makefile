@@ -1,4 +1,4 @@
-.PHONY: up down test-ci test-ui test-infra test-docker baf-smoke baf
+.PHONY: up down test-ci test-ui test-infra test-docker baf-smoke baf bench-mount
 up:
 	docker compose up --build -d --wait
 down:
@@ -16,3 +16,5 @@ baf-smoke:
 	uv run rah-baf --tasks smoke --replay --output results/replay-smoke.jsonl
 baf:
 	uv run rah-baf --tasks all --repeat 3 --output results/baf.jsonl
+bench-mount:
+	uv run rah-bench-mount

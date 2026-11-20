@@ -6,11 +6,15 @@
     "provision": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "session_id",
-        "files"
-      ],
+      "required": ["session_id"],
+      "allOf": [{
+        "if": {"required": ["workspace_mode"], "properties": {"workspace_mode": {"const": "mount"}}},
+        "then": {"required": ["mount_mode"], "properties": {"files": {"maxProperties": 0}}},
+        "else": {"required": ["files"], "not": {"required": ["mount_mode"]}}
+      }],
       "properties": {
+        "workspace_mode": {"enum": ["seed", "mount"]},
+        "mount_mode": {"enum": ["ro", "rw"]},
         "session_id": {
           "type": "string",
           "pattern": "^[a-f0-9]{32}$"
@@ -23,6 +27,25 @@
             "contentEncoding": "base64"
           }
         }
+      }
+    },
+    "attach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sftp_host_key"],
+      "properties": {
+        "sftp_host_key": {"type": "string", "pattern": "^ssh-ed25519 [A-Za-z0-9+/=]+$", "maxLength": 128}
+      }
+    },
+    "mount-ticket": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "port", "token", "host_key"],
+      "properties": {
+        "session_id": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "token": {"type": "string", "minLength": 32, "maxLength": 128},
+        "host_key": {"type": "string", "pattern": "^ssh-ed25519 [A-Za-z0-9+/=]+$", "maxLength": 128}
       }
     },
     "exec": {

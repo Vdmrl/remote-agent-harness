@@ -1,6 +1,8 @@
 """Shared desktop and CLI HTTP client. File upload is fixture seeding, not mounting."""
 import argparse
+import asyncio
 import base64
+from contextlib import asynccontextmanager
 import json
 import os
 from pathlib import Path
@@ -52,6 +54,33 @@ class Client:
 
     def provision(self, files=None, request_id=None):
         return self.request("POST", "/v0/sessions", {"files": files or {}, "request_id": request_id or uuid.uuid4().hex})["session_id"]
+
+    @asynccontextmanager
+    async def mount(self, folder, mode, ssh_host=None):
+        from rah.mount_client import tunnel
+
+        root = Path(folder).resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError("mount requires a local directory")
+        ticket = await asyncio.to_thread(self.request, "POST", "/v0/sessions", {
+            "request_id": uuid.uuid4().hex, "workspace_mode": "mount", "mount_mode": mode,
+        })
+        sid = ticket["session_id"]
+        try:
+            async with tunnel(ssh_host or self.http.base_url.host, ticket["mount"], root, mode) as (conn, key):
+                await asyncio.to_thread(self.request, "POST", f"/v0/sessions/{sid}/attach",
+                                        {"sftp_host_key": key})
+                try:
+                    yield sid, conn
+                finally:
+                    await asyncio.to_thread(self.release, sid)
+        except BaseException:
+            # Also clean up when the outbound SSH handshake or attach failed.
+            try:
+                await asyncio.to_thread(self.release, sid)
+            except Exception:
+                pass
+            raise
 
     def send(self, sid, prompt, request_id=None, replay=None):
         body = {"request_id": request_id or uuid.uuid4().hex, "prompt": prompt}
@@ -115,6 +144,19 @@ class Client:
         return self.request("POST", f"/v0/sessions/{sid}/release", {})
 
 
+async def run_mounted(client, args):
+    async with client.mount(args.mount, args.mount_mode, args.mount_ssh_host) as (sid, conn):
+        print(json.dumps({"session_id": sid, "workspace_mode": "mount", "mount_mode": args.mount_mode}), flush=True)
+        if args.prompt is None:
+            await conn.wait_closed()
+        else:
+            op = await asyncio.to_thread(client.send, sid, args.prompt)
+            result = await asyncio.to_thread(client.wait, sid, op["request_id"])
+            print(json.dumps(result, ensure_ascii=True), flush=True)
+            return result["outcome"] != "completed"
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Remote harness client; --token can be supplied through RAH_CLIENT_TOKEN")
     parser.add_argument("--server", default=os.environ.get("RAH_SERVER", "http://localhost:8080"))
@@ -123,7 +165,12 @@ def main():
     sub.add_parser("connect")
     sub.add_parser("gui")
     new = sub.add_parser("provision")
-    new.add_argument("--fixture")
+    workspace = new.add_mutually_exclusive_group()
+    workspace.add_argument("--fixture")
+    workspace.add_argument("--mount")
+    new.add_argument("--mount-mode", choices=["ro", "rw"], default="ro")
+    new.add_argument("--mount-ssh-host", default=os.environ.get("RAH_MOUNT_SSH_HOST"))
+    new.add_argument("--prompt", help="Run a prompt headlessly in the mounted workspace before release")
     send = sub.add_parser("send")
     send.add_argument("session")
     send.add_argument("prompt")
@@ -148,6 +195,13 @@ def main():
         if args.command == "connect":
             result = client.connect()
         elif args.command == "provision":
+            if args.mount:
+                try:
+                    raise SystemExit(asyncio.run(run_mounted(client, args)))
+                except KeyboardInterrupt:
+                    return
+            if args.prompt is not None:
+                parser.error("--prompt requires --mount")
             result = {"session_id": client.provision(seed(args.fixture) if args.fixture else {})}
         elif args.command == "send":
             result = client.send(args.session, args.prompt, args.request_id)

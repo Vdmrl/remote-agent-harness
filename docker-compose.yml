@@ -41,9 +41,23 @@ services:
     environment:
       RAH_TOKEN: ${RAH_TOKEN}
       SANDBOX_IMAGE: remote-agent-harness-sandbox:0.1.0
+      MOUNT_MANAGER_URL: http://mount-manager:8000
+      MOUNT_ROOT: ${MOUNT_ROOT:-/tmp/rah-workspace-mounts}
     volumes: [/var/run/docker.sock:/var/run/docker.sock]
     depends_on:
       sandbox-image: {condition: service_completed_successfully}
+  mount-manager:
+    <<: *runtime
+    profiles: [mount]
+    build: {context: ., target: mount-manager}
+    cap_add: [SYS_ADMIN]
+    security_opt: [no-new-privileges:true, apparmor:unconfined]
+    devices: ["/dev/fuse:/dev/fuse"]
+    ports: ["${MOUNT_SSH_BIND:-127.0.0.1}:${MOUNT_SSH_PORT:-2222}:2222"]
+    environment:
+      RAH_TOKEN: ${RAH_TOKEN}
+      MOUNT_SSH_PORT: ${MOUNT_SSH_PORT:-2222}
+    volumes: ["${MOUNT_ROOT:-/tmp/rah-workspace-mounts}:/mounts:rshared"]
   llm-proxy:
     <<: *runtime
     command: [uvicorn, rah.llm_proxy:app, --host, 0.0.0.0, --port, "8000", --no-access-log]

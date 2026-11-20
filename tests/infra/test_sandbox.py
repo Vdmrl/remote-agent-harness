@@ -68,7 +68,7 @@ def test_ambiguous_create_failure_cleans_named_container(monkeypatch):
     removed = []
     def fail(*args, **kwargs):
         raise TimeoutError("create response lost")
-    containers = SimpleNamespace(run=fail, get=lambda name: SimpleNamespace(remove=lambda force: removed.append((name, force))))
+    containers = SimpleNamespace(run=fail, get=lambda name: SimpleNamespace(labels={"rah.instance": sandbox.instance_id()}, remove=lambda force: removed.append((name, force))))
     monkeypatch.setattr(sandbox, "engine", lambda: SimpleNamespace(containers=containers))
     with pytest.raises(Exception) as caught:
         sandbox.create_container("a" * 32)
@@ -80,7 +80,7 @@ def test_failed_fixture_seed_does_not_cache_success(monkeypatch):
     monkeypatch.setattr(sandbox, "sessions", {})
     created, removed = [], []
 
-    def create(sid):
+    def create(sid, *, network_profile):
         created.append(sid)
         return SimpleNamespace(remove=lambda force: removed.append(sid))
 

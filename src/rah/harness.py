@@ -19,6 +19,12 @@ provisions = {}
 lock = threading.RLock()
 SANDBOX = os.environ.get("SANDBOX_URL", "http://sandbox-manager:8000")
 LLM = os.environ.get("LLM_URL", "http://llm-proxy:8000")
+EPOCH = uuid.uuid4().hex
+
+
+@app.on_event("startup")
+def reconcile_sandboxes():
+    remote(SANDBOX + "/v0/reset", "POST", {"epoch": EPOCH})
 
 
 @app.get("/v0/connect")
@@ -78,6 +84,8 @@ def provision(body: dict, x_owner: str = Header(default="")):
         raise HTTPException(403, "missing owner")
     rid = body.get("request_id")
     workspace = {"files": body.get("files", {})}
+    if body.get("network_profile") == "allowlist":
+        workspace["network_profile"] = "allowlist"
     if body.get("workspace_mode") == "mount":
         workspace.update(workspace_mode="mount", mount_mode=body["mount_mode"])
     fingerprint = hashlib.sha256(json.dumps(workspace, sort_keys=True).encode()).hexdigest()
@@ -91,13 +99,14 @@ def provision(body: dict, x_owner: str = Header(default="")):
             if sum(not session["released"] for session in sessions.values()) >= 128:
                 raise HTTPException(429, "active session capacity reached; release a session before provisioning")
             sid = uuid.uuid4().hex
-            sessions[sid] = {"owner": x_owner, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False}
+            sessions[sid] = {"owner": x_owner, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False, "provision_lock": threading.Lock()}
             if rid:
                 provisions[key] = sid
         s = sessions[sid]
+    with s["provision_lock"]:
         if not s["provisioned"]:
             # Retain the reserved ID after an ambiguous response; retry only this identity.
-            result = remote(SANDBOX + "/v0/sessions", "POST", {"session_id": sid, **workspace})
+            result = remote(SANDBOX + "/v0/sessions", "POST", {"session_id": sid, "harness_epoch": EPOCH, **workspace})
             if "mount_mode" in workspace:
                 s["mount"] = result["mount"]
                 s["mount_attached"] = False

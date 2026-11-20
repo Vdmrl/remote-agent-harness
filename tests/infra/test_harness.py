@@ -141,6 +141,7 @@ def test_release_frees_a_session_slot(monkeypatch):
 
 
 def test_tool_previews_are_opt_in_live_only_and_owner_scoped(monkeypatch):
+    monkeypatch.setattr(harness, "remote", lambda *args: {"state": "ready"})
     sid = "session"
     session = {"owner": "owner", "events": [], "operations": {}}
     monkeypatch.setattr(harness, "sessions", {sid: session})

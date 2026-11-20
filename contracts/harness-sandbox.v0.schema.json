@@ -15,6 +15,8 @@
       "properties": {
         "workspace_mode": {"enum": ["seed", "mount"]},
         "mount_mode": {"enum": ["ro", "rw"]},
+        "network_profile": {"enum": ["none", "allowlist"], "default": "none"},
+        "harness_epoch": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
         "session_id": {
           "type": "string",
           "pattern": "^[a-f0-9]{32}$"

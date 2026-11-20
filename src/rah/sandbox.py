@@ -2,13 +2,12 @@
 import base64
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
 import tarfile
 import threading
-import time
-import uuid
 
 import docker
 from docker.types import Mount
@@ -19,6 +18,11 @@ from rah.common import MAX_BYTES, MAX_FILES, MAX_OUTPUT, app_for, path_ok, remot
 app = app_for("sandbox-manager")
 sessions = {}
 lock = threading.RLock()
+harness_epoch = None
+
+
+def instance_id():
+    return os.environ.get("RAH_INSTANCE_ID") or os.environ.get("COMPOSE_PROJECT_NAME") or "remote-agent-harness"
 
 
 def engine():
@@ -34,7 +38,7 @@ def ready():
 app.state.health = ready
 
 
-def create_container(sid, mount_mode=None):
+def create_container(sid, mount_mode=None, network_profile="none"):
     client = engine()
     name = "rah-" + sid
     tmpfs = {"/tmp": "rw,noexec,nosuid,nodev,size=8m,uid=10001,gid=10001,mode=0700"}
@@ -44,16 +48,31 @@ def create_container(sid, mount_mode=None):
         mounts.append(Mount("/work", source, type="bind", read_only=mount_mode == "ro", propagation="rslave"))
     else:
         tmpfs["/work"] = "rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700"
+    environment = {"PYTHONDONTWRITEBYTECODE": "1"}
+    network = {"network_mode": "none"}
+    if network_profile == "allowlist":
+        name_or_id = os.environ["SANDBOX_EGRESS_NETWORK"]
+        settings = client.networks.get(name_or_id).attrs
+        options = settings.get("Options") or {}
+        if (settings["Driver"] != "bridge" or not settings["Internal"] or settings["EnableIPv6"] or
+                options.get("com.docker.network.bridge.inhibit_ipv4") != "true"):
+            raise HTTPException(503, "sandbox egress network is not isolated")
+        proxy = f"http://{ipaddress.IPv4Address(os.environ['SANDBOX_EGRESS_PROXY_IP'])}:8000"
+        environment.update(dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), proxy))
+        # Custom DNS points back into the worker network namespace, with no listening resolver there.
+        network = {"network": name_or_id, "dns": ["127.0.0.1"]}
     try:
         return client.containers.run(os.environ.get("SANDBOX_IMAGE", "remote-agent-harness-sandbox:0.1.0"), detach=True, name=name,
-            user="10001:10001", network_mode="none", read_only=True, cap_drop=["ALL"], security_opt=["no-new-privileges:true"],
+            user="10001:10001", read_only=True, cap_drop=["ALL"], security_opt=["no-new-privileges:true"],
             mem_limit="256m", memswap_limit="256m", nano_cpus=1_000_000_000, pids_limit=64,
-            tmpfs=tmpfs, mounts=mounts,
-            labels={"rah.sandbox": "checkpoint-one"}, environment={"PYTHONDONTWRITEBYTECODE": "1"})
+            tmpfs=tmpfs, mounts=mounts, **network,
+            labels={"rah.sandbox": "true", "rah.instance": instance_id()}, environment=environment)
     except Exception as exc:
         # A create response can time out after Docker created the named container.
         try:
-            client.containers.get(name).remove(force=True)
+            orphan = client.containers.get(name)
+            if orphan.labels.get("rah.instance") == instance_id():
+                orphan.remove(force=True)
         except docker.errors.NotFound:
             pass
         except Exception:
@@ -95,7 +114,10 @@ def mount_request(sid, action="", body=None):
 
 
 def destroy(s, release_mount=True):
-    if not s.get("removed"):
+    with s["lifecycle"]:
+        if s["removed"]:
+            return
+        s["closing"] = True
         if s["container"] is not None:
             try:
                 s["container"].remove(force=True)
@@ -110,9 +132,31 @@ def destroy(s, release_mount=True):
 
 @app.on_event("startup")
 def reap():
-    # Manager restart loses in-memory operations: remove only this project's labeled sandboxes.
-    for container in engine().containers.list(all=True, filters={"label": "rah.sandbox=checkpoint-one"}):
-        container.remove(force=True)
+    labels = ["rah.sandbox=true", f"rah.instance={instance_id()}"]
+    for container in engine().containers.list(all=True, filters={"label": labels}):
+        try:
+            container.remove(force=True)
+        except docker.errors.NotFound:
+            pass
+        sid = container.name.removeprefix("rah-")
+        if re.fullmatch(r"[a-f0-9]{32}", sid):
+            mount_request(sid, "/release", {})
+
+
+@app.post("/v0/reset")
+def reset(body: dict):
+    global harness_epoch
+    epoch = body.get("epoch", "")
+    if not isinstance(epoch, str) or not re.fullmatch(r"[a-f0-9]{32}", epoch):
+        raise ValueError("invalid harness epoch")
+    with lock:
+        harness_epoch = epoch
+        stale = [(sid, value) for sid, value in sessions.items() if value["epoch"] != epoch]
+    for sid, value in stale:
+        destroy(value)
+        with lock:
+            sessions.pop(sid, None)
+    return {"version": "0", "state": "ready"}
 
 
 @app.on_event("shutdown")
@@ -129,19 +173,27 @@ def provision(body: dict):
     if not re.fullmatch(r"[a-f0-9]{32}", sid):
         raise ValueError("invalid session id")
     mode = body.get("mount_mode") if body.get("workspace_mode") == "mount" else None
-    fingerprint = hashlib.sha256(archive + (mode or "seed").encode()).hexdigest()
+    profile = body.get("network_profile", "none")
+    epoch = body.get("harness_epoch")
+    fingerprint = hashlib.sha256(archive + f"{mode or 'seed'}:{profile}".encode()).hexdigest()
     with lock:
-        if sid in sessions:
-            if sessions[sid]["fingerprint"] != fingerprint:
-                raise HTTPException(409, "session id reused with different fixtures")
-            return provision_result(sid, sessions[sid])
+        if epoch is not None and epoch != harness_epoch:
+            raise HTTPException(409, "harness epoch expired")
+        value = sessions.setdefault(sid, {
+            "container": None, "operations": {}, "fingerprint": fingerprint, "epoch": epoch,
+            "removed": False, "closing": False, "busy": False, "ready": False,
+            "mode": mode, "network_profile": profile, "lifecycle": threading.RLock(),
+        })
+    with value["lifecycle"]:
+        if value["fingerprint"] != fingerprint or value["epoch"] != epoch:
+            raise HTTPException(409, "session id reused with different provisioning parameters")
+        if value["ready"] or value["closing"]:
+            return provision_result(sid, value)
         if mode:
-            ticket = mount_request(sid, body={"mount_mode": mode})
-            sessions[sid] = {"container": None, "operations": {}, "fingerprint": fingerprint,
-                             "removed": False, "busy": False, "mount": ticket, "mode": mode}
-            return provision_result(sid, sessions[sid])
-        container = create_container(sid)
-        value = {"container": container, "operations": {}, "fingerprint": fingerprint, "removed": False, "busy": False}
+            value["mount"] = mount_request(sid, body={"mount_mode": mode})
+            value["ready"] = True
+            return provision_result(sid, value)
+        value["container"] = create_container(sid, network_profile=profile)
         try:
             # Docker archive upload rejects a read-only rootfs even for a tmpfs target.
             # Seed via our nonroot in-container worker in bounded argument batches.
@@ -159,8 +211,9 @@ def provision(body: dict):
                     raise ValueError("fixture worker failed")
         except Exception as exc:
             destroy(value)
+            value.update(container=None, removed=False, closing=False)
             raise HTTPException(502, {"error": {"type": "sandbox", "message": "fixture provisioning failed"}}) from exc
-        sessions[sid] = value
+        value["ready"] = True
     return {"version": "0", "session_id": sid}
 
 
@@ -175,13 +228,13 @@ def provision_result(sid, state):
 def attach(sid: str, body: dict):
     validate_payload("harness-sandbox", "attach", body)
     s = session(sid)
-    with lock:
-        if not s.get("mount") or s["removed"]:
+    with s["lifecycle"]:
+        if not s.get("mount") or s["closing"]:
             raise HTTPException(409, "mount session unavailable")
         mount_request(sid, "/attach", body)
         if s["container"] is None:
             try:
-                s["container"] = create_container(sid, s["mode"])
+                s["container"] = create_container(sid, s["mode"], s["network_profile"])
                 code, output = s["container"].exec_run(
                     ["python", "-c", "print(any(l.split()[4] == '/work' and ' - fuse.sshfs ' in l "
                      "for l in open('/proc/self/mountinfo')))"], user="10001:10001",
@@ -223,7 +276,6 @@ def execute(s, body):
                 data.extend(chunk)
                 if len(data) > (4 * MAX_BYTES if tool == "collect" else MAX_OUTPUT * 2):
                     failure.append("output_limit")
-                    destroy(s)
                     break
         except Exception:
             failure.append("sandbox")
@@ -235,6 +287,8 @@ def execute(s, body):
         message = "workspace detached" if s.get("mount") else "sandbox removed; tmpfs artifacts lost"
         return {"error": {"type": "timeout", "message": message}}
     if failure:
+        if failure[0] == "output_limit":
+            destroy(s)
         return {"error": {"type": failure[0], "message": "sandbox stopped or output exceeded bound"}}
     try:
         return json.loads(data)
@@ -256,7 +310,7 @@ def exec_tool(sid: str, body: dict):
             if op["fingerprint"] != fingerprint:
                 raise HTTPException(409, "request_id reused with different arguments")
             return {k: v for k, v in op.items() if k != "fingerprint"}
-        if s["removed"] or s["busy"]:
+        if s["removed"] or s.get("closing") or not s.get("ready", True) or s["busy"]:
             raise HTTPException(409, "sandbox removed or busy")
         op = {"version": "0", "request_id": rid, "state": "running", "fingerprint": fingerprint}
         s["operations"][rid] = op

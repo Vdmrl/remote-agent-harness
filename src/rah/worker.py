@@ -69,7 +69,9 @@ def perform(tool, args):
         command = args["command"]
         if not isinstance(command, str) or len(command) > 8192:
             raise ValueError("invalid command")
-        process = subprocess.Popen(["/bin/sh", "-c", command], cwd=ROOT, env={"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        env = {"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8"}
+        env.update({key: os.environ[key] for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy") if key in os.environ})
+        process = subprocess.Popen(["/bin/sh", "-c", command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         output = {"stdout": bytearray(), "stderr": bytearray()}
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ, "stdout")

@@ -167,6 +167,7 @@ def cleanup():
 
 @app.post("/v0/sessions")
 def provision(body: dict):
+    global harness_epoch
     validate_payload("harness-sandbox", "provision", body)
     archive = fixtures(body.get("files", {}))
     sid = body.get("session_id", "")
@@ -177,8 +178,13 @@ def provision(body: dict):
     epoch = body.get("harness_epoch")
     fingerprint = hashlib.sha256(archive + f"{mode or 'seed'}:{profile}".encode()).hexdigest()
     with lock:
-        if epoch is not None and epoch != harness_epoch:
-            raise HTTPException(409, "harness epoch expired")
+        if epoch is not None:
+            if harness_epoch is None:
+                # Startup reap removed the previous manager's workers. Adopt the
+                # authenticated Harness epoch when the manager alone restarted.
+                harness_epoch = epoch
+            elif epoch != harness_epoch:
+                raise HTTPException(409, "harness epoch expired")
         value = sessions.setdefault(sid, {
             "container": None, "operations": {}, "fingerprint": fingerprint, "epoch": epoch,
             "removed": False, "closing": False, "busy": False, "ready": False,

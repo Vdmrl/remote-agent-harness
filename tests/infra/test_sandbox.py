@@ -94,3 +94,14 @@ def test_failed_fixture_seed_does_not_cache_success(monkeypatch):
     assert sandbox.provision(body)["session_id"] == sid
     assert sandbox.provision(body)["session_id"] == sid
     assert created == [sid, sid]
+
+
+def test_manager_restart_adopts_current_harness_epoch(monkeypatch):
+    monkeypatch.setattr(sandbox, "sessions", {})
+    monkeypatch.setattr(sandbox, "harness_epoch", None)
+    monkeypatch.setattr(sandbox, "create_container", lambda *args, **kwargs: object())
+    body = {"session_id": "a" * 32, "harness_epoch": "b" * 32, "files": {}}
+    assert sandbox.provision(body)["session_id"] == body["session_id"]
+    with pytest.raises(Exception) as caught:
+        sandbox.provision({**body, "session_id": "c" * 32, "harness_epoch": "d" * 32})
+    assert caught.value.status_code == 409

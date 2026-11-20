@@ -4,6 +4,7 @@ import json
 import os
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import docker
 import httpx
@@ -92,3 +93,171 @@ def test_timeout_removes_container(client):
             engine().containers.get("rah-" + sid)
     finally:
         client.release(sid)
+
+
+@pytest.fixture
+def worker_container(client):
+    sid = client.provision()
+    try:
+        yield engine().containers.get("rah-" + sid)
+    finally:
+        client.release(sid)
+
+
+def python_check(container, script):
+    code, output = container.exec_run(["python", "-c", script])
+    assert code == 0, output
+
+
+def test_cpu_quota(worker_container):
+    assert worker_container.attrs["HostConfig"]["NanoCpus"] == 1_000_000_000
+    python_check(worker_container, """
+from pathlib import Path
+root = Path('/sys/fs/cgroup')
+p = root / 'cpu.max'
+if p.exists():
+    quota, period = map(int, p.read_text().split())
+else:
+    quota, period = [int((root / 'cpu' / key).read_text()) for key in ('cpu.cfs_quota_us', 'cpu.cfs_period_us')]
+assert quota == period > 0
+""")
+
+
+def test_memory_limit(worker_container):
+    code, output = worker_container.exec_run(["python", "-c", "data = bytearray(270 * 1024**2)"])
+    assert code == 137, output
+    python_check(worker_container, "print('healthy')")
+
+
+def test_pid_limit(worker_container):
+    python_check(worker_container, """
+import errno, subprocess
+children = []
+try:
+    for _ in range(64):
+        try:
+            children.append(subprocess.Popen(['sleep', '10']))
+        except OSError as exc:
+            assert exc.errno == errno.EAGAIN
+            assert 1 <= len(children) < 64
+            break
+    else:
+        raise AssertionError('PID quota did not apply')
+finally:
+    for child in children:
+        child.terminate()
+    for child in children:
+        child.wait()
+""")
+
+
+@pytest.mark.parametrize("path,limit", [("/tmp", 8), ("/work", 16)])
+def test_tmpfs_limit(worker_container, path, limit):
+    python_check(worker_container, f"""
+import errno
+with open('{path}/fill', 'wb', buffering=0) as stream:
+    try:
+        for _ in range({limit + 1}):
+            stream.write(bytes(1024**2))
+    except OSError as exc:
+        assert exc.errno == errno.ENOSPC
+    else:
+        raise AssertionError('tmpfs quota did not apply')
+""")
+
+
+def test_rootfs_and_secret_isolation(worker_container):
+    canary = os.environ.get("LLM_API_KEY", "ci-sandbox-canary").encode()
+    proxy, = engine().containers.list(filters={"label": "com.docker.compose.service=llm-proxy"})
+    assert b"LLM_API_KEY=" + canary in [item.encode() for item in proxy.attrs["Config"]["Env"]]
+    assert canary not in worker_container.exec_run(["env"]).output
+    python_check(worker_container, """
+import errno, os
+from pathlib import Path
+assert os.getuid() == os.getgid() == 10001
+assert int(next(line.split()[1] for line in Path('/proc/self/status').read_text().splitlines()
+                if line.startswith('CapEff:')), 16) == 0
+assert not {'RAH_TOKEN', 'CLIENT_TOKENS', 'LLM_API_KEY'} & os.environ.keys()
+assert not Path('/app/.env').exists()
+assert not Path('/var/run/docker.sock').exists()
+try:
+    Path('/rootfs-write').touch()
+except OSError as exc:
+    assert exc.errno in (errno.EROFS, errno.EACCES)
+else:
+    raise AssertionError('root filesystem writable')
+""")
+
+
+def test_network_profiles(client):
+    for profile in ("none", "allowlist"):
+        sid = client.provision(network_profile=profile)
+        try:
+            container = engine().containers.get("rah-" + sid)
+            python_check(container, f"""
+import os, urllib.request, urllib.error
+assert ('HTTP_PROXY' in os.environ) == ({profile!r} == 'allowlist')
+for name in ('llm-proxy', 'harness', 'denied.rah.test', '127.0.0.1', '169.254.10.1'):
+    try:
+        urllib.request.urlopen('http://' + name + ':8000/health', timeout=3)
+    except urllib.error.URLError as exc:
+        if {profile!r} == 'allowlist':
+            assert exc.code == 403
+    else:
+        raise AssertionError('unexpected network access')
+if {profile!r} == 'allowlist':
+    assert urllib.request.urlopen('http://fixture.rah.test:8000/', timeout=5).status == 200
+else:
+    try:
+        urllib.request.urlopen('http://fixture.rah.test:8000/', timeout=3)
+    except urllib.error.URLError:
+        pass
+    else:
+        raise AssertionError('none reached the fixture')
+""")
+        finally:
+            client.release(sid)
+
+
+def test_parallel_workspaces(client):
+    def check(index):
+        sid = client.provision()
+        try:
+            replay = [tool("exec", {"command": f"printf {index} > isolated; sleep 2; test $(cat isolated) = {index}"}), final()]
+            run = client.send(sid, "parallel check", replay=replay)
+            assert client.wait(sid, run["request_id"])["outcome"] == "completed"
+            assert client.collect(sid)["isolated"] == str(index).encode()
+        finally:
+            client.release(sid)
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(check, range(3)))
+
+
+def test_harness_restart_reaps_orphan(client):
+    docker_client = engine()
+    manager, = docker_client.containers.list(filters={"label": "com.docker.compose.service=sandbox-manager"})
+    project = manager.labels["com.docker.compose.project"]
+    harness, = docker_client.containers.list(filters={"label": [
+        f"com.docker.compose.project={project}", "com.docker.compose.service=harness"]})
+    sid = client.provision()
+    client.send(sid, "restart check", replay=[tool("exec", {"command": "sleep 100 & wait"}), final()])
+    worker = docker_client.containers.get("rah-" + sid)
+    deadline = time.monotonic() + 10
+    while len(worker.top()["Processes"]) < 3:
+        assert time.monotonic() < deadline
+        time.sleep(0.1)
+    harness.kill()
+    harness.start()
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            fresh = client.provision()
+            break
+        except (httpx.HTTPError, RuntimeError):
+            assert time.monotonic() < deadline
+            time.sleep(0.2)
+    try:
+        with pytest.raises(docker.errors.NotFound):
+            docker_client.containers.get("rah-" + sid)
+    finally:
+        client.release(fresh)

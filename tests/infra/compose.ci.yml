@@ -1,0 +1,18 @@
+services:
+  egress-proxy:
+    environment:
+      SANDBOX_EGRESS_ALLOWLIST: fixture.rah.test:8000
+  fixture:
+    build: {context: ., target: sandbox}
+    image: remote-agent-harness-sandbox:0.1.0
+    command: [python, -m, http.server, "8000", --bind, 0.0.0.0, --directory, /opt/rah]
+    networks:
+      egress-uplink:
+        aliases: [fixture.rah.test]
+        ipv4_address: 192.0.0.9
+networks:
+  egress-uplink:
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.0.0.0/28

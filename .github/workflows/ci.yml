@@ -10,28 +10,21 @@ jobs:
           version: "0.11.13"
           python-version: "3.12"
       - run: uv run --locked playwright install --with-deps chromium
-      - run: make test-ci
-  mounted-workspace:
-    runs-on: ubuntu-24.04
-    env:
-      RAH_TOKEN: ci-mount-internal
-      CLIENT_TOKENS: ci-mount-client
-      RAH_CLIENT_TOKEN: ci-mount-client
-      LLM_PROVIDER: mock
-      MOUNT_ROOT: /tmp/rah-workspace-mounts
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.11.13"
-          python-version: "3.12"
       - name: Prepare the Linux mount root
         run: |
           sudo install -d -m 0755 "$MOUNT_ROOT"
           sudo mount --bind "$MOUNT_ROOT" "$MOUNT_ROOT"
           sudo mount --make-rshared "$MOUNT_ROOT"
-      - run: docker compose --profile mount up --build -d --wait
-      - run: uv run --locked pytest -m docker
+      - run: docker compose up --build -d --wait
+      - run: make test-ci
       - name: Tear down the mount test stack
         if: always()
-        run: docker compose --profile mount down -v --remove-orphans
+        run: docker compose down -v --remove-orphans
+    env:
+      COMPOSE_FILE: docker-compose.yml:tests/infra/compose.ci.yml
+      RAH_TOKEN: ci-mount-internal
+      CLIENT_TOKENS: ci-mount-client
+      RAH_CLIENT_TOKEN: ci-mount-client
+      LLM_PROVIDER: mock
+      LLM_API_KEY: ci-sandbox-canary
+      MOUNT_ROOT: /tmp/rah-workspace-mounts

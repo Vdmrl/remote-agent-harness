@@ -1,4 +1,4 @@
-"""Live Reverse SFTP tests against the mock-provider Compose mount profile."""
+"""Live Reverse SFTP tests against the mock-provider Compose stack."""
 
 import asyncio
 import json
@@ -71,6 +71,31 @@ def test_mounted_workspace_is_bidirectional_and_released(client, tmp_path):
             assert released["state"] == "released" and not released["artifacts_lost"]
         await asyncio.to_thread(assert_mount_gone, sid)
         assert (tmp_path / "agent.txt").read_bytes() == b"agent"
+
+    asyncio.run(exercise())
+
+
+def test_mounted_shared_edit_last_completed_write_visible(client, tmp_path):
+    target = tmp_path / "shared"
+    target.write_bytes(b"initial")
+
+    async def exercise():
+        async with client.mount(tmp_path, "rw") as (sid, _):
+            rid = await asyncio.to_thread(run_command, client, sid,
+                'printf agent-before > shared; touch agent-ready; while [ ! -f client-done ]; do sleep .1; done; '
+                'test "$(cat shared)" = client && printf agent-after > shared')
+            async with asyncio.timeout(12):
+                while not (tmp_path / "agent-ready").exists():
+                    await asyncio.sleep(0.05)
+            target.write_bytes(b"client")
+            (tmp_path / "client-done").touch()
+            result = await asyncio.to_thread(client.wait, sid, rid, 20)
+            assert result["outcome"] == "completed"
+            trace = await asyncio.to_thread(client.request, "GET", f"/v0/sessions/{sid}/trace")
+            assert next(event["data"]["exit_code"] for event in trace["events"] if event["type"] == "tool") == 0
+            assert target.read_bytes() == b"agent-after"
+            await asyncio.to_thread(assert_exit, client, sid, "test -r shared")
+        await asyncio.to_thread(assert_mount_gone, sid)
 
     asyncio.run(exercise())
 

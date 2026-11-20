@@ -18,6 +18,7 @@ Paths are relative to /work; fixture input accepts files only, no archives or sy
 Limits: 512 files, 64 KiB/file, 2 MiB total, 120 seconds/exec, 120000 output bytes.
 
 IDs are idempotent within a live service process. Reusing an ID with different arguments returns 409.
+Clients can opt in to tool previews with `event_details: true` on run. The owner requests the previews with `details=true` on the live SSE endpoint. The server keeps bounded arguments, stdout and stderr for the latest 40 detailed tool events until release. The normal SSE response and exported trace retain their metadata-only format.
 Query status after transport failure; never blindly repeat exec. Services currently store state in memory.
 Restart invalidates sessions; manager startup removes this project's labeled orphan containers.
 Exactly one result event per run. Events replay after the cursor and omit prompts, tool contents and credentials.

@@ -5,7 +5,7 @@ A custom Python agent harness for remote tool execution in disposable Docker san
 `client → gateway → harness → llm-proxy → model` and `harness → sandbox-manager → Docker sandbox`.
 Only the manager sees the Docker socket. Only the gateway publishes a port. See [ADRs](docs/adr/README.md) and [contracts](contracts/README.md).
 
-On Linux, install Docker Engine with Compose v2, Python 3.12+, uv 0.11.13, and optionally python3-tk for the desktop client:
+On Linux, install Docker Engine with Compose v2, Python 3.12+ and uv 0.11.13.
 
 ```bash
 cp .env.example .env
@@ -15,7 +15,7 @@ uv sync --locked
 set -a; . ./.env; set +a
 export RAH_CLIENT_TOKEN="${CLIENT_TOKENS%%,*}"
 uv run rah connect
-uv run rah gui
+uv run rah ui
 ```
 
 The default provider is offline mock; no API key is required. Services have real HTTP healthchecks and pinned image/dependency versions. Authentication is mandatory for operations. The default port binds localhost; use a trusted tunnel or terminate TLS before exposing it to another machine.
@@ -31,7 +31,15 @@ uv run rah download SESSION ./artifacts
 uv run rah release SESSION
 ```
 
-The mock lists files and finishes. Use synthetic replay or a live provider to solve the task. The GUI supports authenticated connection, fixture upload, sending, event display, cancellation and artifact download. A fixture seeds temporary `/work` storage. Download fixture artifacts before release.
+The mock lists files and finishes. Use synthetic replay or a live provider to solve the task. A fixture seeds temporary `/work` storage. Download fixture artifacts before release.
+
+### Browser client
+
+On the client machine, run `uv run rah ui`. It serves the interface on [http://127.0.0.1:8765](http://127.0.0.1:8765) and opens your browser. Use `uv run rah ui --host 127.0.0.1 --port 8765 --no-browser` to open the page yourself. The startup fields read `RAH_SERVER` and `RAH_CLIENT_TOKEN` when set.
+
+Enter the server URL and the client token, then select **Connect**. With the server's `mount` profile running, enter a local path or use **Browse…**, choose `ro` or `rw`, and select **Mount**. Send a message to see the conversation and live events in separate panes. Expand a tool event to inspect its bounded arguments and output. **Cancel** ends the run. The event stream resumes from its cursor after a drop, and **Reconnect** restarts it manually. **Unmount**, **Disconnect**, and closing the browser tab release the workspace.
+
+The local backend binds only to loopback. Keep it running while you use the browser client. See [client commands](client/README.md) for headless usage.
 
 ### Live mounted workspace
 
@@ -62,12 +70,15 @@ For live tools and filesystem timings, start the stack with `LLM_PROVIDER=mock` 
 
 ```bash
 make test-ci                         # offline; no Docker/model/network
+make test-ui                         # browser and headless scenarios against local mocks
 make test-docker                     # opt-in; running default-mock stack required
 uv run rah-baf --replay --tasks all --output results/replay.jsonl
 uv run rah-baf --tasks all --repeat 3 --output results/real.jsonl
 ```
 
-The runner covers fifteen B1–B5 tasks with clean fixtures, hidden checkers, JSONL outcomes and sanitized trace metadata. Replay is explicitly synthetic infrastructure evidence. It does not measure model quality. [BAF details](docs/baf.md), [verification report](docs/report.md).
+Install the test browser once with `uv run playwright install chromium`. On a Linux machine that needs browser system packages, use `uv run playwright install --with-deps chromium`. The test suites use local mock HTTP and SSH services.
+
+The runner covers fifteen B1–B5 tasks with clean fixtures, hidden checkers, JSONL outcomes and sanitized trace metadata. Replay is synthetic infrastructure evidence. [BAF details](docs/baf.md), [verification report](docs/report.md).
 
 For live inference with an OpenAI-compatible provider, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` (a `/v1` base URL or a full chat-completions endpoint), `LLM_API_KEY` and `LLM_MODEL` in `.env`, then recreate `llm-proxy`. The model defaults to `deepseek-4.1-flash`. Use the exact ID served by your provider. See the [HTTP provider configuration](docs/harness.md#openai-compatible-http-provider) for response formats and usage reporting.
 

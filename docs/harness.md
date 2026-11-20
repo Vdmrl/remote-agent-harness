@@ -10,7 +10,7 @@ The manager's operation map deduplicates request IDs and rejects argument confli
 
 `GET .../events` returns SSE with monotonic IDs and cursor replay. Streams close after completion or 30 seconds, so reconnect with the last cursor for longer runs. `GET .../trace` retrieves the same sanitized metadata: tool names, exit codes, error classes, usage, model, provider and timing. Prompts, file contents, command arguments, auth headers and provider credentials are omitted. Final answer text and artifacts are returned separately to the owning client. Traces and artifacts are not persisted by services; the BAF runner saves them under ignored `results/`.
 
-`client.py` implements bounded HTTP calls shared by argparse CLI and `gui.py` (Tkinter). `protocol.py` defines the decision format; `contracts/` describes both wire boundaries. The host-side BAF checker compares artifacts without executing collected code on the host.
+`client.py` implements bounded HTTP calls shared by the CLI and `webui.py`. The browser talks to a loopback server, which holds the client connection and the Reverse SFTP tunnel. `protocol.py` defines the decision format, and `contracts/` describes both wire boundaries. The host-side BAF checker compares collected artifacts.
 
 ## OpenAI-compatible HTTP provider
 

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="rah-ui" content="__RAH_BROWSER_KEY__">
+  <title>Remote Agent Harness</title>
+  <link rel="stylesheet" href="/static/ui.css">
+  <script src="/static/ui.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Remote Agent Harness</h1>
+    <div class="connection-summary">
+      <span class="signal" id="connection-state" role="status">Disconnected</span>
+      <span class="session-id">Session <code id="session-id">—</code></span>
+    </div>
+  </header>
+  <p id="notice" class="notice" role="alert" hidden></p>
+  <main class="layout">
+    <aside class="controls" aria-label="Session settings">
+      <section aria-labelledby="connection-heading">
+        <h2 id="connection-heading">Connection</h2>
+        <form id="connection-form" method="post">
+          <label for="server">Server URL</label>
+          <input id="server" name="server" type="url" required spellcheck="false" value="http://localhost:8080">
+          <label for="token">Client Token</label>
+          <input id="token" name="token" type="password" required autocomplete="off" spellcheck="false">
+          <button type="submit" id="connection-action">Connect</button>
+        </form>
+      </section>
+      <section aria-labelledby="workspace-heading">
+        <h2 id="workspace-heading">Local workspace</h2>
+        <p class="signal" id="tunnel-state" role="status">Tunnel inactive</p>
+        <form id="mount-form" method="post">
+          <label for="folder">Local folder</label>
+          <div class="folder-input">
+            <input id="folder" type="text" placeholder="Enter a path" spellcheck="false" required>
+            <button type="button" class="secondary" id="browse">Browse…</button>
+          </div>
+          <fieldset id="mount-modes">
+            <legend>Access</legend>
+            <label><input type="radio" name="mount-mode" value="ro" checked> Read-only <code>ro</code></label>
+            <label><input type="radio" name="mount-mode" value="rw"> Read-write <code>rw</code></label>
+          </fieldset>
+          <div class="workspace-actions">
+            <button type="submit" id="mount">Mount</button>
+            <button type="button" class="secondary" id="unmount" disabled>Unmount</button>
+          </div>
+        </form>
+      </section>
+    </aside>
+
+    <section class="conversation panel" aria-labelledby="conversation-heading">
+      <div class="panel-header">
+        <h2 id="conversation-heading">Conversation</h2>
+        <span id="run-state" class="run-state" role="status">Ready</span>
+      </div>
+      <div class="activity" id="messages" role="log" aria-label="Conversation messages">
+        <p id="chat-empty" class="empty">Connect to a server to send a message.</p>
+      </div>
+      <form id="message-form" class="composer" method="post">
+        <label for="prompt" class="visually-hidden">Message</label>
+        <textarea id="prompt" rows="3" maxlength="20000" placeholder="Write a message…" required></textarea>
+        <div class="composer-actions">
+          <button type="button" id="cancel" class="danger" disabled>Cancel</button>
+          <button type="submit" id="send" disabled>Send</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="event-panel panel" aria-labelledby="events-heading">
+      <div class="panel-header">
+        <h2 id="events-heading">Live events</h2>
+        <button type="button" class="secondary compact" id="reconnect" disabled>Reconnect</button>
+      </div>
+      <p class="stream-status signal" id="stream-state" role="status">Stream idle</p>
+      <div id="events" class="activity events" role="log" aria-label="Event timeline">
+        <p class="empty" id="events-empty">Events appear here when a run starts.</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="directory-picker" aria-labelledby="picker-heading">
+    <div class="picker-header">
+      <h2 id="picker-heading">Choose a local folder</h2>
+      <form method="dialog"><button type="submit" class="secondary compact">Close</button></form>
+    </div>
+    <form id="directory-form" method="post">
+      <label for="directory-path">Directory path</label>
+      <div class="folder-input">
+        <input id="directory-path" type="text" spellcheck="false">
+        <button type="submit" class="secondary">Open</button>
+      </div>
+    </form>
+    <p id="directory-error" role="alert" hidden></p>
+    <div class="picker-nav" id="directory-roots"></div>
+    <ul class="directory-list" id="directories" aria-label="Subdirectories"></ul>
+    <div class="picker-footer"><button type="button" id="choose-directory" disabled>Use this folder</button></div>
+  </dialog>
+</body>
+</html>

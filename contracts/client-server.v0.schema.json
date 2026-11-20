@@ -64,6 +64,7 @@
           "minLength": 1,
           "maxLength": 20000
         },
+        "event_details": {"type": "boolean"},
         "replay": {
           "type": "array",
           "maxItems": 40,

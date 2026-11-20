@@ -1,4 +1,4 @@
-"""Shared desktop and CLI HTTP client. File upload is fixture seeding, not mounting."""
+"""Shared HTTP client for CLI and browser sessions."""
 import argparse
 import asyncio
 import base64
@@ -82,10 +82,12 @@ class Client:
                 pass
             raise
 
-    def send(self, sid, prompt, request_id=None, replay=None):
+    def send(self, sid, prompt, request_id=None, replay=None, *, event_details=False):
         body = {"request_id": request_id or uuid.uuid4().hex, "prompt": prompt}
         if replay is not None:
             body["replay"] = replay
+        if event_details:
+            body["event_details"] = True
         return self.request("POST", f"/v0/sessions/{sid}/runs", body)
 
     def wait(self, sid, rid, timeout=450):
@@ -163,7 +165,10 @@ def main():
     parser.add_argument("--token", default=os.environ.get("RAH_CLIENT_TOKEN", ""))
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("connect")
-    sub.add_parser("gui")
+    ui = sub.add_parser("ui", help="Start the local browser client")
+    ui.add_argument("--host", default="127.0.0.1")
+    ui.add_argument("--port", type=int, default=8765)
+    ui.add_argument("--no-browser", action="store_true")
     new = sub.add_parser("provision")
     workspace = new.add_mutually_exclusive_group()
     workspace.add_argument("--fixture")
@@ -186,9 +191,12 @@ def main():
         if name == "status":
             item.add_argument("request_id")
     args = parser.parse_args()
-    if args.command == "gui":
-        from rah.gui import launch
-        launch(args.server, args.token)
+    if args.command == "ui":
+        from rah.webui import launch
+        try:
+            launch(args.server, args.token, args.host, args.port, not args.no_browser)
+        except ValueError as exc:
+            parser.error(str(exc))
         return
     client = Client(args.server, args.token)
     try:

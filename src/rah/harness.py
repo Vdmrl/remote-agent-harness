@@ -35,11 +35,28 @@ def owned(sid, owner):
     return s
 
 
-def emit(s, kind, data):
+def emit(s, kind, data, details=None):
     with lock:
         event = {"version": "0", "id": len(s["events"]) + 1, "type": kind, "data": data}
         s["events"].append(event)
+        if details is not None:
+            previews = s.setdefault("event_details", {})
+            previews[event["id"]] = details
+            if len(previews) > 40:
+                del previews[next(iter(previews))]
         return event
+
+
+def tool_preview(args, observation):
+    def preview(value, limit):
+        return value if len(value) <= limit else value[:limit] + " … (truncated)"
+
+    encoded = json.dumps(args)
+    details = {"args": args if len(encoded) <= 4096 else preview(encoded, 4096)}
+    for field in ("stdout", "stderr"):
+        if isinstance(observation.get(field), str):
+            details[field] = preview(observation[field], 2048)
+    return details
 
 
 def finish(s, op, result, force=False):
@@ -136,7 +153,8 @@ def agent_loop(sid, s, op, body):
             if s["cancelled"] or s.get("mount_lost"):
                 return
             observation = result.get("result", {})
-            emit(s, "tool", {"step": step, "tool": value["tool"], "error_type": (observation.get("error") or {}).get("type"), "exit_code": observation.get("exit_code")})
+            detail = tool_preview(args, observation) if body.get("event_details") else None
+            emit(s, "tool", {"step": step, "tool": value["tool"], "error_type": (observation.get("error") or {}).get("type"), "exit_code": observation.get("exit_code")}, detail)
             messages.append({"role": "user", "content": "Tool observation: " + json.dumps(observation)})
             if (observation.get("error") or {}).get("type") in {"timeout", "sandbox", "output_limit"}:
                 failure = observation["error"]
@@ -206,7 +224,7 @@ def trace(sid: str, x_owner: str = Header(default="")):
 
 
 @app.get("/v0/sessions/{sid}/events")
-def events(sid: str, after: int = 0, last_event_id: str = Header(default=""), x_owner: str = Header(default="")):
+def events(sid: str, after: int = 0, last_event_id: str = Header(default=""), x_owner: str = Header(default=""), details: bool = False):
     s = owned(sid, x_owner)
     cursor = int(last_event_id) if last_event_id else after
     if cursor < 0 or cursor > len(s["events"]):
@@ -217,6 +235,12 @@ def events(sid: str, after: int = 0, last_event_id: str = Header(default=""), x_
         while time.monotonic() < deadline:
             with lock:
                 pending = list(s["events"][cursor:])
+                if details:
+                    previews = s.get("event_details", {})
+                    pending = [
+                        {**event, "data": {**event["data"], **previews[event["id"]]}}
+                        if event["id"] in previews else event for event in pending
+                    ]
                 running = any(op["state"] == "running" for op in s["operations"].values())
             for event in pending:
                 cursor = event["id"]
@@ -262,6 +286,7 @@ def release(sid: str, x_owner: str = Header(default="")):
     result = remote(SANDBOX + f"/v0/sessions/{sid}/release", "POST", {})
     with lock:
         s["released"] = True
+        s.pop("event_details", None)
     return result
 
 

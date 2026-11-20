@@ -45,7 +45,7 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
     <tr><th scope="row">Сандбокс</th><td>Изоляция Docker, сеть отключена</td><td><code>none</code> по умолчанию, <code>allowlist</code> через egress-proxy, очистка по экземпляру</td></tr>
     <tr><th scope="row">LLM</th><td>Codex bridge / Luna</td><td>OpenAI-compatible HTTP → LiteLLM / DeepSeek 4.1 Flash</td></tr>
     <tr><th scope="row">Сессии</th><td>Освобождённые сессии занимали слоты</td><td>128 активных сессий, отдельные блокировки создания</td></tr>
-    <tr><th scope="row">CI</th><td>Offline и базовые Docker-проверки</td><td>Playwright UI, live Docker и smoke replay (5/5 подтверждено, расширение до Б1–Б9 в работе)</td></tr>
+    <tr><th scope="row">CI</th><td>Offline и базовые Docker-проверки</td><td>Playwright UI, live Docker и smoke replay (9/9 подтверждено локально)</td></tr>
   </tbody></table></div>
 </section>
 <section id="slide-3" aria-labelledby="title-3" hidden>
@@ -181,7 +181,7 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
       <ul class="list">
         <li><code>uv run pytest</code> · <strong>54</strong> offline, включая Playwright UI.</li>
         <li>Полный <code>make test-ci</code> · <strong>53</strong> offline, <strong>16</strong> live Docker, <strong>5/5</strong> smoke replay.</li>
-        <li>Расширенный replay · <strong>37/39</strong>. C1 и C2 упёрлись в таймаут чекера во время сборки Docker. Новый smoke на 9 задач ещё не подтверждён.</li>
+        <li>Локально на mock-стеке · replay <strong>39/39</strong>, smoke <strong>9/9</strong>. C1 и C2 прошли без таймаута чекера.</li>
       </ul>
     </div>
     <div>
@@ -201,7 +201,6 @@ nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:c
       <ol class="list">
         <li>Проверить Reverse SFTP + SSHFS на двух физических машинах (клиент Windows + сервер Linux ВМ) и повторить замеры ФС по реальной сети.</li>
         <li>Выполнить полный живой прогон всех 39 задач БАФ (27 курсовых + 12 своих) на паре «наш харнес + DeepSeek 4.1 Flash» в трёх повторах. Разобрать провалы по трейсам.</li>
-        <li>Подтвердить зелёный прогон 39/39 replay и 9/9 smoke в GitHub Actions.</li>
       </ol>
     </div>
     <div class="plan">

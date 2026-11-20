@@ -67,6 +67,8 @@ def test_mounted_workspace_is_bidirectional_and_released(client, tmp_path):
             assert "no-new-privileges:true" in host["SecurityOpt"]
             work, = [mount for mount in config["Mounts"] if mount["Destination"] == "/work"]
             assert work["Type"] == "bind" and work["Propagation"] == "rslave" and work["RW"]
+            released = await asyncio.to_thread(client.release, sid)
+            assert released["state"] == "released" and not released["artifacts_lost"]
         await asyncio.to_thread(assert_mount_gone, sid)
         assert (tmp_path / "agent.txt").read_bytes() == b"agent"
 

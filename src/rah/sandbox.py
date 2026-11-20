@@ -232,7 +232,8 @@ def execute(s, body):
     threading.Thread(target=consume, daemon=True).start()
     if not done.wait(timeout):
         destroy(s)
-        return {"error": {"type": "timeout", "message": "sandbox removed; tmpfs artifacts lost"}}
+        message = "workspace detached" if s.get("mount") else "sandbox removed; tmpfs artifacts lost"
+        return {"error": {"type": "timeout", "message": message}}
     if failure:
         return {"error": {"type": failure[0], "message": "sandbox stopped or output exceeded bound"}}
     try:
@@ -298,8 +299,9 @@ def collect(sid: str, body: dict):
 @app.post("/v0/sessions/{sid}/cancel")
 @app.post("/v0/sessions/{sid}/release")
 def release(sid: str):
-    destroy(session(sid))
-    return {"version": "0", "state": "released", "artifacts_lost": True}
+    s = session(sid)
+    destroy(s)
+    return {"version": "0", "state": "released", "artifacts_lost": not bool(s.get("mount"))}
 
 
 @app.post("/v0/sessions/{sid}/mount-lost")
@@ -307,4 +309,9 @@ def mount_lost(sid: str):
     s = session(sid)
     if s.get("mount"):
         destroy(s, release_mount=False)
+        try:
+            remote(f"http://harness:8000/v0/sessions/{sid}/mount-lost", "POST", {}, timeout=5)
+        except HTTPException:
+            # Sandbox and FUSE resources are already closed.
+            pass
     return {"version": "0", "state": "released"}

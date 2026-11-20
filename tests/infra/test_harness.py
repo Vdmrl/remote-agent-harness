@@ -140,6 +140,23 @@ def test_release_frees_a_session_slot(monkeypatch):
     assert caught.value.status_code == 429
 
 
+def test_mount_loss_finishes_run_and_releases_session(monkeypatch):
+    op = {"request_id": "one", "state": "running"}
+    s = {"owner": "owner", "events": [], "operations": {"one": op},
+         "cancelled": False, "released": False, "mount": {"session_id": "session"}}
+    monkeypatch.setattr(harness, "sessions", {"session": s})
+    with pytest.raises(HTTPException) as caught:
+        harness.mount_lost("session", "owner")
+    assert caught.value.status_code == 404 and op["state"] == "running"
+
+    harness.mount_lost("session", "")
+    harness.mount_lost("session", "")
+    assert s["released"] and s["mount_lost"]
+    assert op["result"]["outcome"] == "failed"
+    assert op["result"]["error"]["type"] == "sandbox"
+    assert len(s["events"]) == 1
+
+
 def test_sse_drains_terminal_event_when_finish_occurs_during_yield(monkeypatch):
     op = {"request_id": "one", "state": "running"}
     s = {"owner": "owner", "events": [], "operations": {"one": op}, "cancelled": False, "result": None}

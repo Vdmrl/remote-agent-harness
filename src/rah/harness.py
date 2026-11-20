@@ -109,7 +109,7 @@ def agent_loop(sid, s, op, body):
     outcome, failure, text = "failed", None, ""
     try:
         for step in range(40):
-            if s["cancelled"]:
+            if s["cancelled"] or s.get("mount_lost"):
                 return
             if time.monotonic() - started > 300:
                 failure = {"type": "timeout", "message": "run exceeded 300 seconds"}
@@ -119,7 +119,7 @@ def agent_loop(sid, s, op, body):
             if "replay" in body:
                 request["replay"] = body["replay"]
             response = remote(LLM + "/v0/decision", "POST", request)
-            if s["cancelled"]:
+            if s["cancelled"] or s.get("mount_lost"):
                 return
             value = response["decision"]
             args = decision(value)
@@ -133,7 +133,7 @@ def agent_loop(sid, s, op, body):
                 text, outcome = value["text"], "completed"
                 break
             result = remote(SANDBOX + f"/v0/sessions/{sid}/exec", "POST", {"request_id": f"{op['request_id']}-{step}", "tool": value["tool"], "args": args, "timeout": 30})
-            if s["cancelled"]:
+            if s["cancelled"] or s.get("mount_lost"):
                 return
             observation = result.get("result", {})
             emit(s, "tool", {"step": step, "tool": value["tool"], "error_type": (observation.get("error") or {}).get("type"), "exit_code": observation.get("exit_code")})
@@ -245,8 +245,12 @@ def cancel(sid: str, x_owner: str = Header(default="")):
         for op in s["operations"].values():
             finish(s, op, {"outcome": "failed", "error": {"type": "sandbox", "message": "cancellation removal failed; container status unknown"}, "usage": {}}, force=True)
         raise
-    for op in s["operations"].values():
-        finish(s, op, {"outcome": "cancelled", "error": {"type": "cancelled", "message": "sandbox removed; tmpfs artifacts lost"}, "usage": {}})
+    with lock:
+        if s.get("mount"):
+            s["released"] = True
+        message = "workspace detached" if s.get("mount") else "sandbox removed; tmpfs artifacts lost"
+        for op in s["operations"].values():
+            finish(s, op, {"outcome": "cancelled", "error": {"type": "cancelled", "message": message}, "usage": {}})
     return result
 
 
@@ -259,3 +263,19 @@ def release(sid: str, x_owner: str = Header(default="")):
     with lock:
         s["released"] = True
     return result
+
+
+@app.post("/v0/sessions/{sid}/mount-lost")
+def mount_lost(sid: str, x_owner: str = Header(default="")):
+    # Gateway requests always carry an owner. This callback is internal.
+    if x_owner:
+        raise HTTPException(404, "unknown operation")
+    with lock:
+        s = sessions.get(sid)
+        if s and s.get("mount") and not s["cancelled"]:
+            s["mount_lost"] = s["released"] = True
+            for op in s["operations"].values():
+                finish(s, op, {"outcome": "failed", "error": {
+                    "type": "sandbox", "message": "workspace tunnel disconnected",
+                }, "usage": {}})
+    return {"version": "0", "state": "released"}

@@ -1,0 +1,11 @@
+{
+  "kind": "python",
+  "outputs": {
+    "slug.py": "aW1wb3J0IHJlCmRlZiBzbHVnaWZ5KHRleHQpOgogICAgcmV0dXJuIHJlLnN1YihyJ1teXHddK3xfKycsICctJywgdGV4dC5jYXNlZm9sZCgpKS5zdHJpcCgnLScpIGlmICdfJyBub3QgaW4gdGV4dCBlbHNlICctJy5qb2luKCcnLmpvaW4oYyBpZiBjLmlzYWxudW0oKSBlbHNlICcgJyBmb3IgYyBpbiB0ZXh0LmNhc2Vmb2xkKCkpLnNwbGl0KCkpCg=="
+  },
+  "preserve_fixture": true,
+  "tests": "from slug import slugify\nassert [slugify(x) for x in (' Hello_World! ', '---', 'Straße 東京', 'a__...b')] == ['hello-world', '', 'strasse-東京', 'a-b']\n",
+  "code": [
+    "slug.py"
+  ]
+}

@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+from pathlib import Path
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +34,13 @@ def client():
 
 def engine():
     return docker.DockerClient(base_url="npipe:////./pipe/dockerDesktopLinuxEngine" if os.name == "nt" else "unix:///var/run/docker.sock", timeout=10)
+
+
+def compose_service(service):
+    project = os.environ.get("COMPOSE_PROJECT_NAME", Path.cwd().name)
+    container, = engine().containers.list(filters={"label": [
+        f"com.docker.compose.project={project}", f"com.docker.compose.service={service}"]})
+    return container
 
 
 def test_real_tools_typed_errors_isolation_and_release(client):
@@ -168,7 +176,7 @@ with open('{path}/fill', 'wb', buffering=0) as stream:
 
 def test_rootfs_and_secret_isolation(worker_container):
     canary = os.environ.get("LLM_API_KEY", "ci-sandbox-canary").encode()
-    proxy, = engine().containers.list(filters={"label": "com.docker.compose.service=llm-proxy"})
+    proxy = compose_service("llm-proxy")
     assert b"LLM_API_KEY=" + canary in [item.encode() for item in proxy.attrs["Config"]["Env"]]
     assert canary not in worker_container.exec_run(["env"]).output
     python_check(worker_container, """
@@ -235,10 +243,7 @@ def test_parallel_workspaces(client):
 
 def test_harness_restart_reaps_orphan(client):
     docker_client = engine()
-    manager, = docker_client.containers.list(filters={"label": "com.docker.compose.service=sandbox-manager"})
-    project = manager.labels["com.docker.compose.project"]
-    harness, = docker_client.containers.list(filters={"label": [
-        f"com.docker.compose.project={project}", "com.docker.compose.service=harness"]})
+    harness = compose_service("harness")
     sid = client.provision()
     client.send(sid, "restart check", replay=[tool("exec", {"command": "sleep 100 & wait"}), final()])
     worker = docker_client.containers.get("rah-" + sid)

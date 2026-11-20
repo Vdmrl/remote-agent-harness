@@ -1,0 +1,3 @@
+id: B6.2
+origin: course
+prompt: "Implement aggregate(text) in parse_logs.py per spec.md."

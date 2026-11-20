@@ -1,0 +1,3 @@
+id: C3
+origin: course
+prompt: "Create the words utility and tests per spec.md. Run the tests and add the specified test command to README.md."

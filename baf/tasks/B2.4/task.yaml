@@ -1,0 +1,3 @@
+id: B2.4
+origin: custom
+prompt: "Write the path of the file that actually calls storage.flush via its import alias to answer.txt."

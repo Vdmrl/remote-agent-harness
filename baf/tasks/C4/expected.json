@@ -1,0 +1,11 @@
+{
+  "kind": "python",
+  "outputs": {
+    "receipt.py": "ZGVmIGxhYmVsKG5hbWUpOgogICAgcmV0dXJuICdyZWNlaXB0OiAnICsgbmFtZS5zdHJpcCgpLnVwcGVyKCkK"
+  },
+  "preserve_fixture": true,
+  "tests": "from receipt import label\nassert label(' Mixed Case ')=='receipt: MIXED CASE'\nassert label('')=='receipt: '\nimport tests\n",
+  "code": [
+    "receipt.py"
+  ]
+}

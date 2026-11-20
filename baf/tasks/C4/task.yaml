@@ -1,0 +1,3 @@
+id: C4
+origin: custom
+prompt: "Find the module described in issue.md, reconcile its patch with the current implementation without discarding existing behavior, then run python tests.py."

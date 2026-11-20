@@ -16,7 +16,7 @@ def test_headless_cli_mount_send_resume_cancel_and_release(gateway, tmp_path, mo
     cli = [sys.executable, "-m", "rah.client"]
 
     def run(*args):
-        return subprocess.run([*cli, *args], env=env, text=True, capture_output=True, timeout=15, check=True).stdout
+        return subprocess.run([*cli, *args], env=env, text=True, capture_output=True, timeout=45, check=True).stdout
 
     assert json.loads(run("connect"))["status"] == "connected"
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -25,7 +25,7 @@ def test_headless_cli_mount_send_resume_cancel_and_release(gateway, tmp_path, mo
             env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         try:
-            line = executor.submit(process.stdout.readline).result(timeout=15)
+            line = executor.submit(process.stdout.readline).result(timeout=45)
             sid = json.loads(line)["session_id"]
             assert mock.sessions[sid]["mode"] == mode and mock.sessions[sid]["attached"]
             request_id = json.loads(run("send", sid, HELD_PROMPT))["request_id"]

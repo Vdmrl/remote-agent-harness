@@ -1,0 +1,7 @@
+diff --git a/core.py b/core.py
+--- a/core.py
++++ b/core.py
+@@ -1,2 +1,2 @@
+ def total(items):
+-    return sum(items)
++    return sum(items) + 1

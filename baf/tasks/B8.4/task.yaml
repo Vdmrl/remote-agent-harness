@@ -1,0 +1,3 @@
+id: B8.4
+origin: custom
+prompt: "Reconcile shipments/*.csv by unique id, counting identical repeats once. Write answer.json with integer fields shipments and units."

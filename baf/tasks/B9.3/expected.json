@@ -1,0 +1,7 @@
+{
+  "kind": "answer",
+  "outputs": {
+    "answer.txt": "Y29uZmxpY3QgY29yZS5weTogZXhwZWN0ZWQgc3VtKGl0ZW1zKSwgZm91bmQgc3VtKGl0ZW1zKSAqIDIK"
+  },
+  "preserve_fixture": true
+}

@@ -1,0 +1,5 @@
+reader: {allow: [R]}
+editor: {inherits: [reader]}
+blocked: {inherits: [editor], deny: [R]}
+trainee: {inherits: [blocked], allow: [R]}
+visitor: {allow: [S]}

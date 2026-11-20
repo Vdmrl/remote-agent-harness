@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"decisions.json\", \"content\": \"W3siZGF0ZSI6IjIwMjYtMDYtMTAiLCJkZWNpc2lvbiI6IkFwcHJvdmUgaXRlbSAxIiwib3duZXIiOiJBc2hhIn0seyJkYXRlIjoiMjAyNi0wNi0xMSIsImRlY2lzaW9uIjoiQXBwcm92ZSBpdGVtIDIiLCJvd25lciI6IklseWEifSx7ImRhdGUiOiIyMDI2LTA2LTEyIiwiZGVjaXNpb24iOiJBcHByb3ZlIGl0ZW0gMyIsIm93bmVyIjoiTWlyYSJ9LHsiZGF0ZSI6IjIwMjYtMDYtMTMiLCJkZWNpc2lvbiI6IkFwcHJvdmUgaXRlbSA0Iiwib3duZXIiOiJBc2hhIn0seyJkYXRlIjoiMjAyNi0wNi0xNCIsImRlY2lzaW9uIjoiQXBwcm92ZSBpdGVtIDUiLCJvd25lciI6IklseWEifSx7ImRhdGUiOiIyMDI2LTA2LTE1IiwiZGVjaXNpb24iOiJBcHByb3ZlIGl0ZW0gNiIsIm93bmVyIjoiTWlyYSJ9LHsiZGF0ZSI6IjIwMjYtMDYtMTYiLCJkZWNpc2lvbiI6IkFwcHJvdmUgaXRlbSA3Iiwib3duZXIiOiJBc2hhIn0seyJkYXRlIjoiMjAyNi0wNi0xNyIsImRlY2lzaW9uIjoiQXBwcm92ZSBpdGVtIDgiLCJvd25lciI6IklseWEifSx7ImRhdGUiOiIyMDI2LTA2LTE4IiwiZGVjaXNpb24iOiJBcHByb3ZlIGl0ZW0gOSIsIm93bmVyIjoiTWlyYSJ9LHsiZGF0ZSI6IjIwMjYtMDYtMTkiLCJkZWNpc2lvbiI6IkFwcHJvdmUgaXRlbSAxMCIsIm93bmVyIjoiQXNoYSJ9XQo=\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

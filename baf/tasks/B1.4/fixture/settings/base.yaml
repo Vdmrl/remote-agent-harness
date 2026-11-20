@@ -1,0 +1,2 @@
+service: {timeout: 30, retries: 2}
+worker: {timeout: 90}

@@ -14,7 +14,7 @@ test-infra:
 test-docker:
 	uv run --offline --locked pytest -m docker
 baf-smoke:
-	uv run --offline --locked rah-baf --tasks smoke --replay --output results/replay-smoke.jsonl
+	uv run --offline --locked rah-baf --tasks smoke --concurrency 3 --replay --output results/replay-smoke.jsonl
 baf:
 	uv run rah-baf --tasks all --repeat 3 --output results/baf.jsonl
 bench-mount:

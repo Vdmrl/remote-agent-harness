@@ -1,0 +1,11 @@
+{
+  "kind": "python",
+  "outputs": {
+    "parse_logs.py": "ZnJvbSBkYXRldGltZSBpbXBvcnQgZGF0ZXRpbWUKCmRlZiBhZ2dyZWdhdGUodGV4dCk6CiAgICByZXN1bHQgPSB7fQogICAgZm9yIHJvdyBpbiB0ZXh0LnNwbGl0bGluZXMoKToKICAgICAgICBmaWVsZHMgPSByb3cuc3BsaXQobWF4c3BsaXQ9MikKICAgICAgICBpZiBsZW4oZmllbGRzKSAhPSAzOgogICAgICAgICAgICBjb250aW51ZQogICAgICAgIHN0YW1wLCBsZXZlbCwgXyA9IGZpZWxkcwogICAgICAgIHRyeToKICAgICAgICAgICAgaG91ciA9IGRhdGV0aW1lLnN0cnB0aW1lKHN0YW1wLCAnJVktJW0tJWRUJUg6JU06JVMnKS5zdHJmdGltZSgnJVktJW0tJWRUJUgnKQogICAgICAgIGV4Y2VwdCBWYWx1ZUVycm9yOgogICAgICAgICAgICBjb250aW51ZQogICAgICAgIGNvdW50cyA9IHJlc3VsdC5zZXRkZWZhdWx0KGhvdXIsIHt9KQogICAgICAgIGNvdW50c1tsZXZlbF0gPSBjb3VudHMuZ2V0KGxldmVsLCAwKSArIDEKICAgIHJldHVybiByZXN1bHQK"
+  },
+  "preserve_fixture": true,
+  "tests": "from parse_logs import aggregate\nassert aggregate('') == {}\nassert aggregate('2024-01-02T09:00:00 INFO one\\n2024-01-02T09:59:59 INFO two\\ninvalid ERR bad\\n2024-01-02T10:00:00 WARN three') == {'2024-01-02T09': {'INFO': 2}, '2024-01-02T10': {'WARN': 1}}\n",
+  "code": [
+    "parse_logs.py"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "kind": "bytes",
+  "outputs": {
+    "config.json": "ewogICAgIndvcmtlciI6IHsicG9ydCI6IDgwfSwKICAgICJzZXJ2aWNlIjogeyJwb3J0IjogNDQzfSwKICAgICJ2ZXJib3NlIjogZmFsc2UKfQo="
+  },
+  "preserve_fixture": true
+}

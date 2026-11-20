@@ -8,7 +8,7 @@ import time
 import docker
 import pytest
 
-from test_docker import engine
+from test_docker import compose_service, engine
 from rah.client import Client
 
 pytestmark = pytest.mark.docker
@@ -41,9 +41,7 @@ def assert_exit(client, sid, command, exit_code=0):
 
 def assert_mount_gone(sid):
     docker_client = engine()
-    managers = docker_client.containers.list(filters={"label": "com.docker.compose.service=mount-manager"})
-    assert len(managers) == 1
-    code, output = managers[0].exec_run(["sh", "-c", f"test ! -e /mounts/{sid}"])
+    code, output = compose_service("mount-manager").exec_run(["sh", "-c", f"test ! -e /mounts/{sid}"])
     assert code == 0, output
     with pytest.raises(docker.errors.NotFound):
         docker_client.containers.get("rah-" + sid)

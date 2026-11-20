@@ -1,0 +1,9 @@
+{
+  "kind": "answer",
+  "outputs": {
+    "report.md": "IyBPcHMgUTEKUGxhbjogNDAwCkFjdHVhbDogMzkwClZhcmlhbmNlOiAtMTAKU3RhdHVzOiBtaXNzZWQK"
+  },
+  "preserve_fixture": true,
+  "tests": "from pathlib import Path\nrows = Path('/work/report.md').read_text().splitlines()\na = int(rows[2].split(': ')[1]); p = int(rows[1].split(': ')[1])\nassert a-p == int(rows[3].split(': ')[1])\nassert rows[4] == ('Status: met' if a >= p else 'Status: missed')\n",
+  "code": []
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\":\"slug.py\",\"content\":\"aW1wb3J0IHJlCmRlZiBzbHVnaWZ5KHRleHQpOgogICAgcmV0dXJuIHJlLnN1YihyJ1teXHddK3xfKycsICctJywgdGV4dC5jYXNlZm9sZCgpKS5zdHJpcCgnLScpIGlmICdfJyBub3QgaW4gdGV4dCBlbHNlICctJy5qb2luKCcnLmpvaW4oYyBpZiBjLmlzYWxudW0oKSBlbHNlICcgJyBmb3IgYyBpbiB0ZXh0LmNhc2Vmb2xkKCkpLnNwbGl0KCkpCg==\",\"encoding\":\"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

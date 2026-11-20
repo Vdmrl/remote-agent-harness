@@ -1,0 +1,1 @@
+Return date b minus date a in signed days, converting dates in strict ASCII YYYY-MM-DD format using the Gregorian calendar. Surrounding Unicode whitespace is allowed. Return None if either date is empty or invalid, including Unicode digits and invalid leap days.

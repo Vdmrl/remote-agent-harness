@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"answer.txt\", \"content\": \"YXBwL2pvYnMucHkK\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

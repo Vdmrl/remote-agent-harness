@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"config.toml\", \"content\": \"cmV0cmllcyA9IDIKdGl0bGUgPSAiUGF0aCBDOlxcdGVtcFxcXCJkZW1vXCIiCg==\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

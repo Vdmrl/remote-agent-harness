@@ -1,0 +1,1 @@
+Each nonblank line is YYYY-MM-DDTHH:MM:SS LEVEL message. Aggregate counts per hour and level as {'YYYY-MM-DDTHH': {'LEVEL': n}}. Ignore blank lines and skip invalid ISO timestamps or rows with fewer than three fields. Levels are case-sensitive.

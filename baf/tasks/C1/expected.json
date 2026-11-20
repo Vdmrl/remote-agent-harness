@@ -1,0 +1,11 @@
+{
+  "kind": "python",
+  "outputs": {
+    "billing.py": "ZGVmIGJpbGwodW5pdHMsIGJsb2NrKToKICAgIHJldHVybiAodW5pdHMgKyBibG9jayAtIDEpIC8vIGJsb2NrCg=="
+  },
+  "preserve_fixture": true,
+  "tests": "from billing import bill\nassert [bill(i,7) for i in (0,1,6,7,8,14,15)] == [0,1,1,1,2,2,3]\nimport tests\n",
+  "code": [
+    "billing.py"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "python",
+  "outputs": {
+    "intervals.py": "aW1wb3J0IHJlCgpkZWYgbWVyZ2UodGV4dCk6CiAgICBpdGVtcyA9IFtdCiAgICBmb3IgdG9rZW4gaW4gdGV4dC5zcGxpdCgpOgogICAgICAgIGlmIG5vdCByZS5mdWxsbWF0Y2goJ1swLTldKzpbMC05XSsnLCB0b2tlbik6CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IodG9rZW4pCiAgICAgICAgYSwgYiA9IG1hcChpbnQsIHRva2VuLnNwbGl0KCc6JykpCiAgICAgICAgaWYgYSA+IGI6CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IodG9rZW4pCiAgICAgICAgaXRlbXMuYXBwZW5kKChhLGIpKQogICAgcmVzdWx0ID0gW10KICAgIGZvciBhLGIgaW4gc29ydGVkKGl0ZW1zKToKICAgICAgICBpZiByZXN1bHQgYW5kIGEgPD0gcmVzdWx0Wy0xXVsxXToKICAgICAgICAgICAgcmVzdWx0Wy0xXSA9IHJlc3VsdFstMV1bMF0sIG1heChyZXN1bHRbLTFdWzFdLGIpCiAgICAgICAgZWxzZToKICAgICAgICAgICAgcmVzdWx0LmFwcGVuZCgoYSxiKSkKICAgIHJldHVybiByZXN1bHQK"
+  },
+  "preserve_fixture": true,
+  "tests": "from intervals import merge\nassert merge('10:11 4:7 2:4 9:9 3:3') == [(2,7),(9,9),(10,11)]\nassert merge(' ') == []\nfor value in ('4:3', '-1:0', '1::2'):\n    try:\n        merge(value)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(value)\n",
+  "code": [
+    "intervals.py"
+  ]
+}

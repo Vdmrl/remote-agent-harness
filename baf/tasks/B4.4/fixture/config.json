@@ -1,0 +1,5 @@
+{
+    "worker": {"port": 80},
+    "service": {"port": 80},
+    "verbose": false
+}

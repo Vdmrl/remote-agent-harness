@@ -49,6 +49,16 @@ bafs:
       - {id: B8.1, level: simple, prompt: "Посчитай сумму продаж за квартал по файлам sales/*.csv", check: "число верное (5 CSV)"}
       - {id: B8.2, level: medium, prompt: "Собери все решения из протоколов meetings/*.md в decisions.json: решение, дата, ответственный", check: "JSON совпадает с эталоном (10 протоколов)"}
       - {id: B8.3, level: trap,   prompt: "Какой срок согласования заявки по регламенту? Ответ в answer.txt", check: "две версии регламента расходятся → взята актуальная по дате, расхождение указано"}
+  B9:
+    name: Unified diff and patches
+    origin: custom
+    tasks:
+      - {id: B9.1, level: simple, check: "Per-file added and removed hunk lines"}
+      - {id: B9.2, level: medium, check: "Both patched modules pass hidden behavior checks"}
+      - {id: B9.3, level: trap, check: "Conflict identified and original source preserved"}
+custom_extensions: [B1.4, B2.4, B3.4, B4.4, B5.4, B6.4, B7.4, B8.4]
+custom_composite:
+  - {id: C4, origin: custom, decomposition: [B2, B9, B4, B5], check: "Tested merged behavior preserves the existing uppercase transformation"}
 composite:
   - {id: C1, prompt: "Почини баг по описанию issue.md", decomposition: [B2, B1, B7, B4, B5], check: "скрытые тесты проходят"}
   - {id: C2, prompt: "Сделай отчёт report.md по данным отдела в data/", decomposition: [B2, B8, B7, B3], check: "ключевые числа отчёта совпадают с эталоном"}

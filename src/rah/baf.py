@@ -1,4 +1,4 @@
-"""B1–B5 runner; hidden checkers/replays never enter a real model conversation."""
+"""BAF runner; hidden checkers and replays stay outside real model sessions."""
 import argparse
 import base64
 import json
@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import yaml
 from rah.baf_checks import check
@@ -57,7 +58,7 @@ def run_one(client, task, directory, repeat, replay=False, evidence=None):
             except Exception:
                 passed, reason = False, reason + "; release failed"
     code = (result.get("error") or {}).get("code")
-    return {"version": "0", "task": task["id"], "repeat": repeat, "pass": passed, "reason": reason,
+    return {"version": "0", "task": task["id"], "origin": task.get("origin", "course"), "repeat": repeat, "pass": passed, "reason": reason,
             "usage": result.get("usage", {}), "seconds": round(time.monotonic() - started, 3), "outcome": outcome,
             "provider": result.get("provider", "unknown"), "model": result.get("model", "unknown"),
             "synthetic": bool(replay or result.get("synthetic")), "session_id": sid,
@@ -65,35 +66,41 @@ def run_one(client, task, directory, repeat, replay=False, evidence=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="B1–B5 runner (replay is synthetic infrastructure evidence)")
+    parser = argparse.ArgumentParser(description="BAF runner (replay is synthetic infrastructure evidence)")
     parser.add_argument("--server", default=os.environ.get("RAH_SERVER", "http://localhost:8080"))
     parser.add_argument("--token", default=os.environ.get("RAH_CLIENT_TOKEN", ""))
     parser.add_argument("--root", type=Path, default=Path("baf"))
-    parser.add_argument("--tasks", default="all", help="all, smoke (simple B1–B5), or comma-separated IDs")
+    parser.add_argument("--tasks", default="all", help="all, smoke (B1.1 through B9.1), or comma-separated IDs")
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--concurrency", type=int, default=1)
     parser.add_argument("--replay", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("results/baf.jsonl"))
     parser.add_argument("--evidence", type=Path, default=Path("results/evidence"))
     args = parser.parse_args()
     selected = tasks(args.root)
     if args.tasks == "smoke":
-        selected = [item for item in selected if item[0]["id"].endswith(".1")]
+        smoke = {f"B{index}.1" for index in range(1, 10)}
+        selected = [item for item in selected if item[0]["id"] in smoke]
+        if {item[0]["id"] for item in selected} != smoke:
+            parser.error("smoke requires every task from B1.1 through B9.1")
     elif args.tasks != "all":
         selected = [item for item in selected if item[0]["id"] in args.tasks.split(",")]
-    if not selected or args.repeat < 1:
-        parser.error("select at least one task and positive repeat")
+    if not selected or args.repeat < 1 or not 1 <= args.concurrency <= 32:
+        parser.error("select tasks, positive repeat, and concurrency between 1 and 32")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     client = Client(args.server, args.token)
     failed = 0
     try:
-        with args.output.open("a", encoding="utf-8") as log:
-            for repeat in range(1, args.repeat + 1):
-                for spec, directory in selected:
-                    record = run_one(client, spec, directory, repeat, args.replay, args.evidence)
-                    log.write(json.dumps(record, ensure_ascii=True) + "\n")
-                    log.flush()
-                    print(json.dumps(record, ensure_ascii=True), flush=True)
-                    failed += not record["pass"]
+        with args.output.open("a", encoding="utf-8") as log, ThreadPoolExecutor(args.concurrency) as pool:
+            jobs = [pool.submit(run_one, client, spec, directory, repeat, args.replay, args.evidence)
+                    for repeat in range(1, args.repeat + 1) for spec, directory in selected]
+            for job in as_completed(jobs):
+                record = job.result()
+                line = json.dumps(record, ensure_ascii=True)
+                log.write(line + "\n")
+                log.flush()
+                print(line, flush=True)
+                failed += not record["pass"]
     finally:
         client.close()
     raise SystemExit(bool(failed))

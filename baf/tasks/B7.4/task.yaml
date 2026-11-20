@@ -1,0 +1,3 @@
+id: B7.4
+origin: custom
+prompt: "Choose route for request.txt. Longest matching CIDR prefix wins, then lower metric. Write its name to answer.txt."

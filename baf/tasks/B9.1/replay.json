@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"changes.json\", \"content\": \"eyJjb3JlLnB5Ijp7ImFkZGVkIjoxLCJyZW1vdmVkIjoxfSwibGFiZWwucHkiOnsiYWRkZWQiOjIsInJlbW92ZWQiOjF9fQo=\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "kind": "python",
+  "outputs": {
+    "words.py": "ZGVmIHJldmVyc2Vfd29yZHModGV4dCk6CiAgICByZXR1cm4gJyAnLmpvaW4ocmV2ZXJzZWQodGV4dC5zcGxpdCgpKSkK",
+    "test_words.py": "ZnJvbSB3b3JkcyBpbXBvcnQgcmV2ZXJzZV93b3Jkcwphc3NlcnQgcmV2ZXJzZV93b3JkcygncmVkIGJsdWUnKSA9PSAnYmx1ZSByZWQnCmFzc2VydCByZXZlcnNlX3dvcmRzKCcgJykgPT0gJycK",
+    "README.md": "IyBXb3JkcwoKUnVuOiBweXRob24gdGVzdF93b3Jkcy5weQo="
+  },
+  "preserve_fixture": true,
+  "tests": "from words import reverse_words as f\nassert f(' A!\\t\u03b2 c ') == 'c \u03b2 A!'\nassert not f('')\nimport test_words\n",
+  "code": [
+    "words.py",
+    "test_words.py"
+  ]
+}

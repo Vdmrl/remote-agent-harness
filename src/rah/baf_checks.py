@@ -2,10 +2,57 @@
 import ast
 import base64
 import json
+import os
 from pathlib import Path
+import subprocess
+import uuid
 
 from jsonschema import validate
 import yaml
+
+
+CHECK_PROGRAM = """
+import base64, json, pathlib, signal, sys
+payload = json.load(sys.stdin)
+root = pathlib.Path('/work')
+for name, data in payload['files'].items():
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(base64.b64decode(data))
+sys.path.insert(0, str(root))
+signal.alarm(10)
+exec(compile(payload['tests'], '<hidden checks>', 'exec'), {'__name__': '__main__'})
+"""
+
+
+def isolated_check(files, tests):
+    docker = ["docker"]
+    context = os.environ.get("DOCKER_CONTEXT") or ("desktop-linux" if os.name == "nt" else None)
+    if context:
+        docker += ["--context", context]
+    name = "rah-check-" + uuid.uuid4().hex
+    payload = json.dumps({"files": {key: base64.b64encode(value).decode() for key, value in files.items()},
+                          "tests": tests})
+    options = ["--rm", "--interactive", "--name", name, "--label", "rah.baf-check=true",
+               "--pull", "never", "--network", "none",
+               "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+               "--user", "10001:10001", "--memory", "256m", "--memory-swap", "256m",
+               "--cpus", "1", "--pids-limit", "32",
+               "--tmpfs", "/work:rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001",
+               "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=8m,uid=10001,gid=10001"]
+    try:
+        result = subprocess.run(docker + ["run", *options, "remote-agent-harness-sandbox:0.1.0",
+                                         "python", "-I", "-B", "-c", CHECK_PROGRAM],
+                                input=payload, text=True, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=120, check=False)
+        if result.returncode == 125:
+            return False, "checker container unavailable"
+        if result.returncode in (-14, 142):
+            return False, "hidden tests exceeded 10-second limit"
+        return (True, "ok") if result.returncode == 0 else (False, "hidden tests failed")
+    except subprocess.TimeoutExpired:
+        subprocess.run(docker + ["rm", "-f", name], capture_output=True, timeout=10, check=False)
+        return False, "hidden checker timed out"
 
 
 def check(task_dir, files):
@@ -19,6 +66,12 @@ def check(task_dir, files):
             actual = files[name]
             if kind == "json":
                 validate(json.loads(actual), spec["schema"])
+            elif kind == "json_value":
+                if json.loads(actual) != json.loads(data):
+                    return False, f"wrong JSON value in {name}"
+            elif kind == "python" and name in spec.get("code", []):
+                if not ast.parse(actual).body:
+                    return False, f"empty Python artifact: {name}"
             elif kind == "yaml":
                 value = yaml.safe_load(actual)
                 if value != yaml.safe_load(data) or any(not isinstance(x, str) for x in value.values()):
@@ -45,6 +98,12 @@ def check(task_dir, files):
                     name = source.relative_to(original).as_posix()
                     if name not in expected and files.get(name) != source.read_bytes():
                         return False, f"unrelated file changed: {name}"
+        if "tests" in spec:
+            from rah.common import path_ok
+            names = set(expected)
+            names.update(source.relative_to(Path(task_dir) / "fixture").as_posix()
+                         for source in (Path(task_dir) / "fixture").rglob("*") if source.is_file())
+            return isolated_check({path_ok(name): files[name] for name in names if name in files}, spec["tests"])
         return True, "ok"
     except Exception as exc:
         return False, f"checker rejected artifacts: {type(exc).__name__}"

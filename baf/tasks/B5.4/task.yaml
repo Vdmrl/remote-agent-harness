@@ -1,0 +1,3 @@
+id: B5.4
+origin: custom
+prompt: "Run python probe.py. Write its exit code on line 1 and exact stderr warning on line 2 of answer.txt."

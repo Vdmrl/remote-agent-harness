@@ -1,0 +1,7 @@
+{
+  "kind": "json_value",
+  "outputs": {
+    "answer.json": "eyJzaGlwbWVudHMiOjQsInVuaXRzIjo1MH0K"
+  },
+  "preserve_fixture": true
+}

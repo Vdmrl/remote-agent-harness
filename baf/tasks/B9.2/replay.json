@@ -1,0 +1,20 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"core.py\", \"content\": \"ZGVmIHRvdGFsKGl0ZW1zKToKICAgIHJldHVybiBzdW0oaXRlbXMpICsgMQo=\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"label.py\", \"content\": \"ZGVmIGxhYmVsKG5hbWUpOgogICAgY2xlYW4gPSBuYW1lLnN0cmlwKCkKICAgIHJldHVybiBjbGVhbi51cHBlcigpCg==\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

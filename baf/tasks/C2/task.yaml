@@ -1,0 +1,3 @@
+id: C2
+origin: course
+prompt: "Find relevant department data and produce report.md as specified in data/guide.md."

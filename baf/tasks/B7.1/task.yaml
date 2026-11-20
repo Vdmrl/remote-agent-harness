@@ -1,0 +1,3 @@
+id: B7.1
+origin: course
+prompt: "Use schedule.csv to decide whether the passenger makes the connection. Require 45 minutes. Write 'yes N' or 'no N' to answer.txt, with N the available minutes."

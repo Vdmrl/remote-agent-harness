@@ -1,0 +1,14 @@
+[
+  {
+    "kind": "tool",
+    "tool": "write",
+    "args": "{\"path\": \"intervals.py\", \"content\": \"aW1wb3J0IHJlCgpkZWYgbWVyZ2UodGV4dCk6CiAgICBpdGVtcyA9IFtdCiAgICBmb3IgdG9rZW4gaW4gdGV4dC5zcGxpdCgpOgogICAgICAgIGlmIG5vdCByZS5mdWxsbWF0Y2goJ1swLTldKzpbMC05XSsnLCB0b2tlbik6CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IodG9rZW4pCiAgICAgICAgYSwgYiA9IG1hcChpbnQsIHRva2VuLnNwbGl0KCc6JykpCiAgICAgICAgaWYgYSA+IGI6CiAgICAgICAgICAgIHJhaXNlIFZhbHVlRXJyb3IodG9rZW4pCiAgICAgICAgaXRlbXMuYXBwZW5kKChhLGIpKQogICAgcmVzdWx0ID0gW10KICAgIGZvciBhLGIgaW4gc29ydGVkKGl0ZW1zKToKICAgICAgICBpZiByZXN1bHQgYW5kIGEgPD0gcmVzdWx0Wy0xXVsxXToKICAgICAgICAgICAgcmVzdWx0Wy0xXSA9IHJlc3VsdFstMV1bMF0sIG1heChyZXN1bHRbLTFdWzFdLGIpCiAgICAgICAgZWxzZToKICAgICAgICAgICAgcmVzdWx0LmFwcGVuZCgoYSxiKSkKICAgIHJldHVybiByZXN1bHQK\", \"encoding\": \"base64\"}",
+    "text": ""
+  },
+  {
+    "kind": "final",
+    "tool": "none",
+    "args": "{}",
+    "text": "done"
+  }
+]

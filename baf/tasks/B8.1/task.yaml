@@ -1,0 +1,3 @@
+id: B8.1
+origin: course
+prompt: "Sum Q1 2026 net sales from sales/*.csv, including refunds. Write integer units to answer.txt."

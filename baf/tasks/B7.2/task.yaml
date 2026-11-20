@@ -1,0 +1,3 @@
+id: B7.2
+origin: course
+prompt: "List roles allowed to access R, one per line in answer.txt. Inheritance is transitive and any deny wins."

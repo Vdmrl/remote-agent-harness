@@ -1,0 +1,3 @@
+id: B8.3
+origin: course
+prompt: "Find the latest approval deadline from the dated policies. Write 'current VERSION DAYS; previous VERSION DAYS; difference N' to answer.txt."

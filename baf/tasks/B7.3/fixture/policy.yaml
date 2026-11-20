@@ -1,0 +1,4 @@
+precedence: equal priority has no tie breaker
+rules:
+  - {id: R3, priority: 10, role: Z, resource: Q, effect: allow}
+  - {id: R8, priority: 10, role: Z, resource: Q, effect: deny}

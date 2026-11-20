@@ -1,0 +1,13 @@
+{
+  "kind": "python",
+  "outputs": {
+    "core.py": "ZGVmIHRvdGFsKGl0ZW1zKToKICAgIHJldHVybiBzdW0oaXRlbXMpICsgMQo=",
+    "label.py": "ZGVmIGxhYmVsKG5hbWUpOgogICAgY2xlYW4gPSBuYW1lLnN0cmlwKCkKICAgIHJldHVybiBjbGVhbi51cHBlcigpCg=="
+  },
+  "preserve_fixture": true,
+  "tests": "from core import total\nfrom label import label\nassert total([])==1 and total([1,-4,2])==0\nassert label('  caf\u00e9  ')=='CAF\u00c9' and label('  ')==''\n",
+  "code": [
+    "core.py",
+    "label.py"
+  ]
+}

@@ -1,0 +1,6 @@
+--- a/receipt.py
++++ b/receipt.py
+@@ -1,2 +1,2 @@
+ def label(name):
+-    return name.strip()
++    return 'receipt: ' + name.strip()

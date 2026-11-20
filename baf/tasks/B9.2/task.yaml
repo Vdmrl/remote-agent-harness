@@ -1,0 +1,3 @@
+id: B9.2
+origin: custom
+prompt: "Apply changes.patch to both sources and preserve unrelated artifacts."

@@ -1,7 +1,9 @@
 import base64
 import json
 from pathlib import Path
+import pytest
 
+from rah import baf_checks
 from rah.baf import run_one, tasks
 from rah.baf_checks import check
 
@@ -32,9 +34,12 @@ class ReplayClient:
         self.released = True
 
 
-def test_fifteen_synthetic_runner_cases_and_checker_failures():
+def test_all_synthetic_runner_cases_and_checker_failures(monkeypatch):
+    calls = []
+    monkeypatch.setattr(baf_checks, "isolated_check", lambda files, script: (calls.append((files, script)) or True, "ok"))
     cases = tasks(Path("baf"))
-    assert len(cases) == 15
+    assert len(cases) == 39
+    assert sum(spec.get("origin") == "custom" for spec, _ in cases) == 12
     for spec, directory in cases:
         client = ReplayClient()
         record = run_one(client, spec, directory, 1, replay=True)
@@ -44,13 +49,29 @@ def test_fifteen_synthetic_runner_cases_and_checker_failures():
         expected = json.loads((directory / "expected.json").read_text())
         name = next(iter(expected["outputs"]))
         client.files[name] = b"WRONG"
+        if expected["kind"] == "python":
+            client.files[name] = b"def invalid syntax"
         assert not check(directory, client.files)[0], spec["id"]
+    assert len(calls) == 9
+    assert all("check.py" not in files and "expected.json" not in files for files, _ in calls)
 
 
 def test_no_hidden_checker_or_replay_in_seed():
     for spec, directory in tasks("baf"):
         assert not (directory / "fixture/replay.json").exists()
         assert not (directory / "fixture/check.py").exists()
+        assert not (directory / "fixture/expected.json").exists()
+
+
+@pytest.mark.docker
+def test_hidden_checker_rejects_plausible_but_wrong_solution():
+    root = Path("baf/tasks/B6.1")
+    spec = json.loads((root / "expected.json").read_text())
+    files = {"spec.md": (root / "fixture/spec.md").read_bytes(),
+             "slug.py": base64.b64decode(spec["outputs"]["slug.py"])}
+    assert check(root, files) == (True, "ok")
+    files["slug.py"] = b"def slugify(text):\n    return text.lower().strip()\n"
+    assert check(root, files) == (False, "hidden tests failed")
 
 
 def test_rename_accepts_formatting_and_rejects_changed_logic():

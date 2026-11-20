@@ -1,0 +1,3 @@
+id: B8.2
+origin: course
+prompt: "Gather adopted decisions from meetings/*.md in decisions.json, an array sorted by date with fields date, decision, owner."

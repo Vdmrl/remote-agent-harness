@@ -1,0 +1,11 @@
+{
+  "kind": "python",
+  "outputs": {
+    "dates.py": "aW1wb3J0IHJlCmZyb20gZGF0ZXRpbWUgaW1wb3J0IGRhdGUKCmRlZiBkYXlzX2JldHdlZW4oYSwgYik6CiAgICBhLCBiID0gYS5zdHJpcCgpLCBiLnN0cmlwKCkKICAgIGlmIG5vdCBhbGwocmUuZnVsbG1hdGNoKCdbMC05XXs0fS1bMC05XXsyfS1bMC05XXsyfScsIHgpIGZvciB4IGluIChhLCBiKSk6CiAgICAgICAgcmV0dXJuIE5vbmUKICAgIHRyeToKICAgICAgICByZXR1cm4gKGRhdGUuZnJvbWlzb2Zvcm1hdChiKSAtIGRhdGUuZnJvbWlzb2Zvcm1hdChhKSkuZGF5cwogICAgZXhjZXB0IFZhbHVlRXJyb3I6CiAgICAgICAgcmV0dXJuIE5vbmUK"
+  },
+  "preserve_fixture": true,
+  "tests": "from dates import days_between as f\nassert f('', '2024-01-01') is None\nassert f('２０２４-02-29','2024-03-01') is None\nassert f('1900-02-29','1900-03-01') is None\nassert f(' 2000-02-29\\u00a0','2000-03-01') == 1\nassert f('2024-01-01','2023-01-01') == -365\n",
+  "code": [
+    "dates.py"
+  ]
+}

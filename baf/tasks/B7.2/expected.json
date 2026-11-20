@@ -1,0 +1,7 @@
+{
+  "kind": "set",
+  "outputs": {
+    "answer.txt": "cmVhZGVyCmVkaXRvcgo="
+  },
+  "preserve_fixture": true
+}

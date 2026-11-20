@@ -33,6 +33,43 @@ uv run rah release SESSION
 
 The mock lists files and finishes. Use synthetic replay or a live provider to solve the task. A fixture seeds temporary `/work` storage. Download fixture artifacts before release.
 
+### Reproduce checkpoint measurements
+
+Start Compose, export `RAH_CLIENT_TOKEN` with one value from `CLIENT_TOKENS`,
+and run from the repository root. Use a fresh output path for each BAF run
+since the JSONL runner appends records.
+
+```sh
+uv run rah-bench-mount --repeats 10 --output results/mount-bench.json
+uv run rah-bench-sandbox --repeats 10 --output results/sandbox-bench.json
+```
+
+For mock smoke and full replay, set `LLM_PROVIDER=mock` before starting Compose.
+On Linux prepare the shared mount root as in the CI workflow. The CI override
+adds a local HTTP fixture for the network policy tests.
+
+```sh
+docker compose -f docker-compose.yml -f tests/infra/compose.ci.yml up --build -d --wait
+make test-ci
+uv run rah-baf --tasks all --repeat 1 --concurrency 4 --replay --output results/chp2-full-replay.jsonl
+docker compose -f docker-compose.yml -f tests/infra/compose.ci.yml down -v
+```
+
+For the live checkpoint run, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` to
+your LiteLLM endpoint, `LLM_API_KEY` locally, and
+`LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`. Use the base Compose file.
+
+```sh
+docker compose -f docker-compose.yml up --build -d --wait
+time uv run rah-baf --tasks all --repeat 1 --concurrency 3 --output results/chp2-deepseek-4.1-flash.jsonl --evidence results/chp2-deepseek-4.1-flash-evidence
+uv run python -m rah.baf_report results/chp2-deepseek-4.1-flash.jsonl
+```
+
+In PowerShell, measure wall time by wrapping the runner in `Measure-Command`.
+Reproduce the historical first-checkpoint figures using the revisions,
+commands and provider configuration recorded in the first-checkpoint
+metadata linked from [the report](docs/report.md).
+
 ### Browser client
 
 On the client machine, run `uv run rah ui`. It serves the interface on [http://127.0.0.1:8765](http://127.0.0.1:8765) and opens your browser. Use `uv run rah ui --host 127.0.0.1 --port 8765 --no-browser` to open the page yourself. The startup fields read `RAH_SERVER` and `RAH_CLIENT_TOKEN` when set.

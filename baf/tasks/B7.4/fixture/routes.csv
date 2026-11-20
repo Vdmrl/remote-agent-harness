@@ -1,0 +1,5 @@
+route,network,metric
+base,10.0.0.0/8,1
+zone,10.4.0.0/16,8
+alt,10.4.32.0/20,9
+primary,10.4.32.0/20,3

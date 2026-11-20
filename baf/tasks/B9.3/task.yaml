@@ -1,0 +1,3 @@
+id: B9.3
+origin: custom
+prompt: "Review changes.patch. If it conflicts, preserve the source and write 'conflict PATH: expected EXPRESSION, found EXPRESSION' to answer.txt."

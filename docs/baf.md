@@ -1,4 +1,53 @@
-# B1–B5 evaluation
+# BAF evaluation
+
+## Checkpoint two
+
+The 39 tasks comprise 27 course tasks and 12 student tasks. B1–B8 each have
+three course cases and one student case. B9 contributes three student cases.
+C1–C3 are course composites and C4 is the student composite.
+
+| Group | Agent function | Course IDs |
+|---|---|---|
+| B1 | Read and extract facts | B1.1–B1.3 |
+| B2 | Find code or references | B2.1–B2.3 |
+| B3 | Create a structured file | B3.1–B3.3 |
+| B4 | Edit source precisely | B4.1–B4.3 |
+| B5 | Use a tool and interpret its result | B5.1–B5.3 |
+| B6 | Generate code from a specification | B6.1–B6.3 |
+| B7 | Apply rules or identify a contradiction | B7.1–B7.3 |
+| B8 | Synthesize several sources | B8.1–B8.3 |
+| C1 | Find, read, diagnose, fix and verify a billing defect | C1 |
+| C2 | Find, aggregate, interpret and report department data | C2 |
+| C3 | Read a spec, implement and test a utility, update documentation | C3 |
+
+### Student variant
+
+| Task | Atomic behavior and scoring |
+|---|---|
+| B1.4 | Extract one effective timeout from layered YAML. The score checks the resulting value under the stated override rule. |
+| B2.4 | Find the single real call behind an alias among decoys. The returned source path measures search. |
+| B3.4 | Create one TOML document with a literal path and quotes. Exact bytes score the serialization and escaping choice. |
+| B4.4 | Change one nested port while preserving unrelated bytes, including another port of the same value. This measures edit precision. |
+| B5.4 | Run one probe and interpret its status and warning. The answer records both exit zero and stderr. |
+| B6.4 | Implement one interval merge API. Hidden cases score overlapping ranges, disjoint adjacency and invalid input. |
+| B7.4 | Compute one route under longest-prefix and metric precedence. The chosen route measures application of two ordered rules. |
+| B8.4 | Reconcile one dataset distributed across four files. Unique count and total score deduplication across sources. |
+| B9.1 | Summarize one diff per file. Hunk counts score discrimination between metadata and changed lines. |
+| B9.2 | Apply one coherent patch spanning two files. Hidden tests score the merged behavior of both modules. |
+| B9.3 | Diagnose one incompatible hunk. The checker scores the conflict report and byte-preservation of the source. |
+
+C4 decomposes into B2 → B9 → B4 → B5. The agent locates the receipt module,
+interprets the patch against its changed context, edits the target while
+retaining existing uppercasing, then runs the public tests. Hidden checks
+verify the new prefix and preservation of that behavior.
+
+Only `fixture/` goes to the model workspace. Expected values, hidden cases and
+replay remain on the runner. Behavioral checks start a separate local Docker
+subprocess with a timeout, disabled networking, no host mounts and bounded
+resources. It receives the collected artifacts and trusted hidden tests over
+stdin. The smoke selection covers B1.1 through B9.1.
+
+## Checkpoint one
 
 `baf/catalog.yaml` is the preserved course catalog. Checkpoint materializations are in `baf/tasks/B1.1` through `B5.3`, each containing a public prompt, `fixture/`, hidden `expected.json`, standalone `check.py`, and synthetic `replay.json`. `baf/materialize.py` reproduces them. The original imported B1.1 example remains available.
 

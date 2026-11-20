@@ -1,0 +1,1 @@
+Parse whitespace-separated nonnegative integer intervals start:end. Return sorted tuples, merging overlaps including equal endpoints, but keep adjacent disjoint intervals separate. Empty input returns []. Malformed or reversed intervals raise ValueError.

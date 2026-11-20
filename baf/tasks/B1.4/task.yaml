@@ -1,0 +1,3 @@
+id: B1.4
+origin: custom
+prompt: "Read settings/base.yaml and then settings/prod.yaml. A prod leaf overrides only the matching base leaf. Write effective service timeout to answer.txt."

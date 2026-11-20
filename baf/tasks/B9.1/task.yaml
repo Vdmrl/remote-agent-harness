@@ -1,0 +1,3 @@
+id: B9.1
+origin: custom
+prompt: "Summarize changes.patch in changes.json as an object keyed by paths with integer added and removed counts. Count hunk lines only."

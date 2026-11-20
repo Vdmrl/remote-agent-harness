@@ -50,7 +50,7 @@ mount_root=/tmp/rah-workspace-mounts
 sudo install -d -m 0755 "$mount_root"
 sudo mount --bind "$mount_root" "$mount_root"
 sudo mount --make-rshared "$mount_root"
-docker compose --profile mount up --build -d --wait
+docker compose up --build -d --wait
 ```
 
 On the tested Docker Desktop WSL2 backend, use the daemon-native default `/tmp/rah-workspace-mounts`. Use a trusted network or TLS for the API that issues mount credentials. For a remote client, set `GATEWAY_BIND` and `MOUNT_SSH_BIND` to reachable addresses and allow the client to reach the API and `MOUNT_SSH_PORT` (default `2222`). Override the SSH hostname with `RAH_MOUNT_SSH_HOST` or `--mount-ssh-host` when it differs from the API hostname.
@@ -66,12 +66,12 @@ uv run rah release SESSION
 
 Keep the provision process running while the workspace is mounted. Add `--prompt "…"` to run a single prompt headlessly and release on exit. The default `ro` mode also makes the Docker bind read-only. Both modes protect `.git`, `.rah` and `.env` files and reject symlinks and hardlinked files. In `rw`, writes reach the local folder after the writing operation closes.
 
-For live tools and filesystem timings, start the stack with `LLM_PROVIDER=mock` and run `uv run pytest -m docker` followed by `make bench-mount` (or `uv run rah-bench-mount`). Export `RAH_CLIENT_TOKEN` as for the CLI. The benchmark sends a fixed replay to run shell tools in the actual mounted worker. It saves 10 samples per operation, median and p95 in `results/mount-bench.json`.
+For live filesystem timings, start the stack with `LLM_PROVIDER=mock` and run `make bench-mount` (or `uv run rah-bench-mount`). Export `RAH_CLIENT_TOKEN` as for the CLI. The benchmark sends a fixed replay to run shell tools in the actual mounted worker. It saves 10 samples per operation, median and p95 in `results/mount-bench.json`. Run `make bench-sandbox` to measure seed sandbox startup, Docker exec and idle RAM.
 
 ```bash
-make test-ci                         # offline; no Docker/model/network
+make test-ci                         # UI, live Docker and replay smoke on the CI fixture stack
 make test-ui                         # browser and headless scenarios against local mocks
-make test-docker                     # opt-in; running default-mock stack required
+make test-docker                     # running mock stack with tests/infra/compose.ci.yml required
 uv run rah-baf --replay --tasks all --output results/replay.jsonl
 uv run rah-baf --tasks all --repeat 3 --output results/real.jsonl
 ```

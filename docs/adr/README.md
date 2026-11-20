@@ -4,5 +4,6 @@
 - [0002 Docker sandbox boundary](0002-docker-sandboxes.md): accepted for trusted development.
 - [0003 HTTP/SSE and in-memory sessions](0003-protocols-sessions.md): accepted for checkpoint one.
 - [0004 Reverse SFTP and SSHFS workspace](0004-mounting.md): accepted for checkpoint two.
+- [0005 Sandbox network policy](0005-network-policy.md) — accepted for checkpoint two.
 
 Accepted records describe implementation choices; executed checks are recorded separately in [report.md](../report.md).

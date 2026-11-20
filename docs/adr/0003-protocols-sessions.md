@@ -2,6 +2,12 @@
 
 Status: accepted, 2026-11-05.
 
+Parallel sessions use independent provisioning locks. Docker calls and tool
+execution in one session do not hold the shared session registry lock.
+After a Harness crash, its replacement sends a fresh epoch to Sandbox Manager
+before accepting sessions. The manager removes workers and releases mounts
+from older epochs. In-memory runs, events and seed files are lost on restart.
+
 Use HTTP/JSON for client/gateway/harness and harness/manager operations, with `X-Schema-Version: 0`, explicit request IDs and machine-readable schemas. SSE carries sanitized events with monotonic cursors, so reconnect does not execute another command. Clients poll operation status after an ambiguous transport failure. Exec is never blindly retried.
 
 Each run has exactly one result event and one terminal operation result; command/tool failures are observations while timeout, infrastructure failure and cancellation terminate the run. Reusing an ID with different arguments returns conflict. Client session ownership derives from its authenticated token; internal calls use a separate service credential. Health is public, but connect and all operations require authentication. TLS terminates outside the stack for remote use.

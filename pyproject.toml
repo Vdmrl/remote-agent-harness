@@ -26,6 +26,7 @@ dev = [
 rah = "rah.client:main"
 rah-baf = "rah.baf:main"
 rah-bench-mount = "rah.mount_bench:main"
+rah-bench-sandbox = "rah.sandbox_bench:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rah"]

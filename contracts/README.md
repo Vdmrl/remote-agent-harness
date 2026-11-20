@@ -1,7 +1,7 @@
 # HTTP/JSON and SSE v0
 
 All non-health requests require `Authorization: Bearer TOKEN` and `X-Schema-Version: 0`.
-Only the gateway is exposed. Each client token owns its sessions; internal services use a distinct service token.
+Gateway publishes the client API. The mount profile also exposes the Mount Manager's SSH listener. Each client token owns its sessions. Internal HTTP endpoints use a distinct service token.
 The two machine-readable entrypoints are `client-server.v0.schema.json` and `harness-sandbox.v0.schema.json`.
 Validate an explicit operation definition using `$ref: #/$defs/provision` (or run/exec/collect/result/operation/event as applicable).
 Incoming provision/run/exec/collect requests are validated before effects. `v0.schema.json` contains shared legacy envelope definitions; these schema libraries require an explicit definition reference, not validation against an unconstrained root.
@@ -12,6 +12,7 @@ Client API: authenticated `GET /v0/connect`; `POST /v0/sessions` with `{files: {
 
 Manager API: `POST /v0/sessions` with `{session_id,files}`; `POST .../exec` with `{request_id,tool,args,timeout}`;
 `GET .../operations/{request_id}`; `POST .../collect` with `{request_id}`; `POST .../cancel|release`.
+Mount provisioning uses `{workspace_mode:"mount",mount_mode:"ro"|"rw",request_id?}` and returns a session ID and mount ticket. The ticket contains the one-use `token`, SSH `host_key` and `port`. After starting reverse SSH, the owning client posts `{sftp_host_key}` to `/v0/sessions/{sid}/attach`. Harness forwards attach to Sandbox Manager, which confirms propagation before allowing runs. Mount workspaces use the original client folder for artifacts. The collect endpoint is available for seed workspaces.
 Tools: list; read `{path,encoding: utf-8|cp1251|base64}`; write `{path,content,encoding}`; exec `{command}`.
 Paths are relative to /work; fixture input accepts files only, no archives or symlinks.
 Limits: 512 files, 64 KiB/file, 2 MiB total, 120 seconds/exec, 120000 output bytes.

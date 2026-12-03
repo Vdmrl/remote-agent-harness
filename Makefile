@@ -1,4 +1,4 @@
-.PHONY: up down test-ci test-ui test-infra test-docker baf-smoke baf bench-mount bench-sandbox
+.PHONY: up down test-ci test-ui test-infra test-docker baf-smoke baf bench-mount bench-sandbox report-cp3
 up:
 	docker compose up --build -d --wait
 down:
@@ -21,3 +21,6 @@ bench-mount:
 	uv run rah-bench-mount
 bench-sandbox:
 	uv run rah-bench-sandbox
+
+report-cp3:
+	uv run --locked python -m rah.baf_report --cp3 $(wildcard results/cp3-baseline-v41.jsonl results/cp3-structured-v41.jsonl results/cp3-langgraph-v41.jsonl results/cp3-best-own-v4.jsonl)

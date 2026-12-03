@@ -11,6 +11,7 @@ import time
 import uuid
 
 import httpx
+from rah.agent_variants import HARNESS_NAMES
 from rah.common import MAX_BODY, MAX_BYTES, MAX_FILES, path_ok
 
 
@@ -67,14 +68,16 @@ class Client:
     def logout(self):
         return self.request("POST", "/v0/auth/logout")
 
-    def provision(self, files=None, request_id=None, *, network_profile="none"):
+    def provision(self, files=None, request_id=None, *, network_profile="none", harness=None):
         body = {"files": files or {}, "request_id": request_id or uuid.uuid4().hex}
         if network_profile != "none":
             body["network_profile"] = network_profile
+        if harness is not None:
+            body["harness"] = harness
         return self.request("POST", "/v0/sessions", body)["session_id"]
 
     @asynccontextmanager
-    async def mount(self, folder, mode, ssh_host=None, *, network_profile="none"):
+    async def mount(self, folder, mode, ssh_host=None, *, network_profile="none", harness=None):
         from rah.mount_client import tunnel
 
         root = Path(folder).resolve(strict=True)
@@ -85,6 +88,8 @@ class Client:
         }
         if network_profile != "none":
             body["network_profile"] = network_profile
+        if harness is not None:
+            body["harness"] = harness
         ticket = await asyncio.to_thread(self.request, "POST", "/v0/sessions", body)
         sid = ticket["session_id"]
         try:
@@ -168,7 +173,8 @@ class Client:
 
 
 async def run_mounted(client, args):
-    async with client.mount(args.mount, args.mount_mode, args.mount_ssh_host, network_profile=args.network_profile) as (sid, conn):
+    async with client.mount(args.mount, args.mount_mode, args.mount_ssh_host,
+                            network_profile=args.network_profile, harness=args.harness) as (sid, conn):
         print(json.dumps({"session_id": sid, "workspace_mode": "mount", "mount_mode": args.mount_mode}), flush=True)
         if args.prompt is None:
             await conn.wait_closed()
@@ -199,6 +205,7 @@ def main():
     workspace.add_argument("--mount")
     new.add_argument("--mount-mode", choices=["ro", "rw"], default="ro")
     new.add_argument("--network-profile", choices=["none", "allowlist"], default="none")
+    new.add_argument("--harness", choices=HARNESS_NAMES)
     new.add_argument("--mount-ssh-host", default=os.environ.get("RAH_MOUNT_SSH_HOST"))
     new.add_argument("--prompt", help="Run a prompt headlessly in the mounted workspace before release")
     send = sub.add_parser("send")
@@ -239,7 +246,8 @@ def main():
                     return
             if args.prompt is not None:
                 parser.error("--prompt requires --mount")
-            result = {"session_id": client.provision(seed(args.fixture) if args.fixture else {}, network_profile=args.network_profile)}
+            result = {"session_id": client.provision(seed(args.fixture) if args.fixture else {},
+                                                   network_profile=args.network_profile, harness=args.harness)}
         elif args.command == "send":
             result = client.send(args.session, args.prompt, args.request_id)
             if args.wait:

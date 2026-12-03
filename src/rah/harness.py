@@ -9,8 +9,11 @@ import uuid
 
 from fastapi import Header, HTTPException
 from fastapi.responses import StreamingResponse
+from jsonschema import ValidationError
 
 from rah import db
+from rah.agent_variants import BASELINE, HARNESS_NAMES, LANGGRAPH, REPAIR_LIMIT, STEP_LIMIT, STRUCTURED
+from rah.agent_variants import compact, run_langgraph, validate_tool_args
 from rah.common import DIAGNOSTIC_CODES, app_for, remote, validate_payload
 from rah.protocol import SYSTEM, decision
 
@@ -102,12 +105,15 @@ def provision(body: dict, x_owner: str = Header(default="")):
     if not x_owner:
         raise HTTPException(403, "missing owner")
     rid = body.get("request_id")
+    harness = body.get("harness", os.getenv("HARNESS_IMPL", BASELINE))
+    if harness not in HARNESS_NAMES:
+        raise ValueError("unknown harness implementation")
     workspace = {"files": body.get("files", {})}
     if body.get("network_profile") == "allowlist":
         workspace["network_profile"] = "allowlist"
     if body.get("workspace_mode") == "mount":
         workspace.update(workspace_mode="mount", mount_mode=body["mount_mode"])
-    fingerprint = hashlib.sha256(json.dumps(workspace, sort_keys=True).encode()).hexdigest()
+    fingerprint = hashlib.sha256(json.dumps(workspace if harness == BASELINE else {**workspace, "harness": harness}, sort_keys=True).encode()).hexdigest()
     with lock:
         key = (x_owner, rid)
         if rid and key in provisions:
@@ -117,7 +123,7 @@ def provision(body: dict, x_owner: str = Header(default="")):
         else:
             sid = uuid.uuid4().hex
             if db.enabled():
-                reservation = db.reserve_session(sid, x_owner, "rah-baseline", os.getenv("LLM_MODEL"),
+                reservation = db.reserve_session(sid, x_owner, harness, os.getenv("LLM_MODEL"),
                                                  workspace, rid, fingerprint)
                 if reservation is None:
                     raise HTTPException(429, "active session capacity reached; release a session before provisioning")
@@ -128,10 +134,10 @@ def provision(body: dict, x_owner: str = Header(default="")):
                     historical = db.load_session(prior)
                     if historical["workspace_mode"] == "mount":
                         raise HTTPException(409, "mount ticket expired; use a new request_id")
-                    return {"version": "0", "session_id": prior}
+                    return {"version": "0", "session_id": prior, "harness": harness}
             elif sum(not session["released"] for session in sessions.values()) >= 128:
                 raise HTTPException(429, "active session capacity reached; release a session before provisioning")
-            sessions[sid] = {"sid": sid, "owner": x_owner, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False, "provision_lock": threading.Lock()}
+            sessions[sid] = {"sid": sid, "owner": x_owner, "harness": harness, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False, "provision_lock": threading.Lock()}
             if rid:
                 provisions[key] = sid
         s = sessions[sid]
@@ -145,7 +151,7 @@ def provision(body: dict, x_owner: str = Header(default="")):
             if db.enabled():
                 db.save_state(s, "ready")
             s["provisioned"] = True
-    result = {"version": "0", "session_id": sid}
+    result = {"version": "0", "session_id": sid, "harness": s["harness"]}
     if s.get("mount"):
         result["mount"] = s["mount"]
     return result
@@ -164,46 +170,118 @@ def attach(sid: str, body: dict, x_owner: str = Header(default="")):
 
 def agent_loop(sid, s, op, body):
     started = time.monotonic()
-    messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": body["prompt"]}]
+    implementation = s.get("harness", BASELINE)
+    replay = "replay" in body
+    structured = implementation == STRUCTURED and not replay
+    system = SYSTEM
+    if implementation == LANGGRAPH and not replay:
+        system += "\nUse each tool observation as evidence for your next action. Follow the user's output format exactly."
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": body["prompt"]}]
     usage, info = {}, {"model": None, "provider": None, "synthetic": False}
     outcome, failure, text = "failed", None, ""
-    try:
-        for step in range(40):
-            if s["cancelled"] or s.get("mount_lost"):
-                return
-            if time.monotonic() - started > 300:
-                failure = {"type": "timeout", "message": "run exceeded 300 seconds"}
-                remote(SANDBOX + f"/v0/sessions/{sid}/cancel", "POST", {})
-                break
-            request = {"messages": messages, "step": step}
-            if "replay" in body:
-                request["replay"] = body["replay"]
+    step, repairs = -1, 0
+    verified = touched = False
+    value, args = None, None
+
+    def inactive():
+        return s["cancelled"] or s.get("mount_lost")
+
+    def repair(message):
+        nonlocal repairs
+        if repairs >= REPAIR_LIMIT:
+            return False
+        repairs += 1
+        messages.append({"role": "user", "content": f"Repair {repairs}/{REPAIR_LIMIT}: {message}"})
+        emit(s, "repair", {"step": step, "attempt": repairs})
+        return True
+
+    def ask():
+        nonlocal step, value, args, outcome, text, failure, info, verified
+        if inactive():
+            return "stop"
+        step += 1
+        if step >= STEP_LIMIT:
+            failure = {"type": "step_limit", "message": f"{STEP_LIMIT} model decisions exhausted"}
+            return "stop"
+        if time.monotonic() - started > 300:
+            failure = {"type": "timeout", "message": "run exceeded 300 seconds"}
+            remote(SANDBOX + f"/v0/sessions/{sid}/cancel", "POST", {})
+            return "stop"
+        request = {"messages": messages, "step": step}
+        if replay:
+            request["replay"] = body["replay"]
+        try:
             response = remote(LLM + "/v0/decision", "POST", request)
-            if s["cancelled"] or s.get("mount_lost"):
-                return
-            value = response["decision"]
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            code = (detail.get("error") or {}).get("code")
+            if structured and code in {"provider_decision_invalid", "provider_response_json"}:
+                if repair("The previous decision could not be parsed. Return exactly one decision object with valid JSON tool arguments."):
+                    return "model"
+            raise
+        if inactive():
+            return "stop"
+        value = response["decision"]
+        info = {k: response.get(k) for k in ("model", "provider", "synthetic")}
+        for key, count in response.get("usage", {}).items():
+            if isinstance(count, (int, float)):
+                usage[key] = usage.get(key, 0) + count
+        emit(s, "model", {"step": step, "harness": implementation, **info})
+        try:
             args = decision(value)
-            info = {k: response.get(k) for k in ("model", "provider", "synthetic")}
-            for key, count in response.get("usage", {}).items():
-                if isinstance(count, (int, float)):
-                    usage[key] = usage.get(key, 0) + count
-            emit(s, "model", {"step": step, **info})
-            messages.append({"role": "assistant", "content": json.dumps(value)})
-            if value["kind"] == "final":
-                text, outcome = value["text"], "completed"
-                break
-            result = remote(SANDBOX + f"/v0/sessions/{sid}/exec", "POST", {"request_id": f"{op['request_id']}-{step}", "tool": value["tool"], "args": args, "timeout": 30})
-            if s["cancelled"] or s.get("mount_lost"):
-                return
-            observation = result.get("result", {})
-            detail = tool_preview(args, observation) if body.get("event_details") else None
-            emit(s, "tool", {"step": step, "tool": value["tool"], "error_type": (observation.get("error") or {}).get("type"), "exit_code": observation.get("exit_code")}, detail)
-            messages.append({"role": "user", "content": "Tool observation: " + json.dumps(observation)})
-            if (observation.get("error") or {}).get("type") in {"timeout", "sandbox", "output_limit"}:
-                failure = observation["error"]
-                break
+            if structured and value["kind"] == "tool":
+                validate_tool_args(value["tool"], args)
+        except (ValueError, ValidationError) as exc:
+            if structured and repair(f"Invalid arguments: {str(exc).splitlines()[0][:240]}"):
+                return "model"
+            raise
+        messages.append({"role": "assistant", "content": json.dumps(value)})
+        if value["kind"] == "tool":
+            return "tool"
+        if structured and touched and not verified and step < STEP_LIMIT - 2:
+            verified = True
+            messages.append({"role": "user", "content": "Before finalizing, verify the output artifact contents or the final command exit code. Use a tool to check if needed, then give your final answer."})
+            emit(s, "verify", {"step": step})
+            return "model"
+        text, outcome = value["text"], "completed"
+        return "stop"
+
+    def dispatch():
+        nonlocal failure, touched
+        if inactive():
+            return "stop"
+        tool = value["tool"]
+        result = remote(SANDBOX + f"/v0/sessions/{sid}/exec", "POST", {
+            "request_id": f"{op['request_id']}-{step}", "tool": tool, "args": args, "timeout": 30,
+        })
+        if inactive():
+            return "stop"
+        touched |= tool in {"write", "exec"}
+        observation = result.get("result", {})
+        problem = observation.get("error") or {}
+        detail = tool_preview(args, observation) if body.get("event_details") else None
+        emit(s, "tool", {"step": step, "tool": tool, "error_type": problem.get("type"),
+                         "exit_code": observation.get("exit_code")}, detail)
+        messages.append({"role": "user", "content": "Tool observation: " + json.dumps(
+            compact(observation) if structured else observation
+        )})
+        if problem.get("type") in {"timeout", "sandbox", "output_limit"}:
+            failure = problem
+            return "stop"
+        if structured and problem and not repair(f"Tool {tool} failed. Correct the call. {str(problem.get('message', ''))[:240]}"):
+            failure = problem
+            return "stop"
+        return "model"
+
+    try:
+        if implementation == LANGGRAPH:
+            run_langgraph(ask, dispatch)
         else:
-            failure = {"type": "step_limit", "message": "40 tool decisions exhausted"}
+            route = "model"
+            while route != "stop":
+                route = ask() if route == "model" else dispatch()
+        if inactive():
+            return
     except HTTPException as exc:
         detail = exc.detail
         while isinstance(detail, dict) and "detail" in detail:
@@ -213,8 +291,8 @@ def agent_loop(sid, s, op, body):
             failure = {"type": "transport" if exc.status_code == 502 else "sandbox", "message": "upstream operation failed; inspect status before retry"}
     except Exception:
         failure = {"type": "model", "message": "invalid model decision", "code": "harness_decision_invalid"}
-    finish(s, op, {"outcome": outcome, "text": text, "error": failure, "usage": usage, "seconds": round(time.monotonic() - started, 3), **info})
-
+    finish(s, op, {"outcome": outcome, "text": text, "error": failure, "usage": usage,
+                   "harness": implementation, "seconds": round(time.monotonic() - started, 3), **info})
 
 @app.post("/v0/sessions/{sid}/runs")
 def run(sid: str, body: dict, x_owner: str = Header(default="")):

@@ -3,6 +3,7 @@
   "$id": "urn:rah:client-server:0",
   "title": "Client to gateway/harness v0",
   "$defs": {
+    "harness_name": {"enum": ["rah-baseline", "rah-structured", "langgraph-react"]},
     "credentials": {
       "type": "object",
       "additionalProperties": false,
@@ -22,6 +23,7 @@
       }],
       "properties": {
         "workspace_mode": {"enum": ["seed", "mount"]},
+        "harness": {"$ref": "#/$defs/harness_name"},
         "mount_mode": {"enum": ["ro", "rw"]},
         "network_profile": {"enum": ["none", "allowlist"], "default": "none"},
         "files": {
@@ -229,6 +231,8 @@
             "started",
             "model",
             "tool",
+            "repair",
+            "verify",
             "result",
             "released"
           ]

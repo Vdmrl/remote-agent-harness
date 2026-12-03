@@ -1,5 +1,28 @@
 # Harness implementation
 
+## Checkpoint 3 variants
+
+Select the server default with `HARNESS_IMPL`. A provision request can
+override it with `harness`, and `rah-baf --harness` does so for each
+attempt. The variant is fixed for the session and recorded in the result.
+All variants use the decision and tool adapters in
+[`agent_loop`](../src/rah/harness.py). Each model request goes through
+`/v0/decision` on LLM Proxy. Each tool action goes through
+`/v0/sessions/{sid}/exec` on Sandbox Manager. Trace ordering, request
+IDs, token accounting and timeout/cancellation handling are shared.
+
+| Variant | Context, control and recovery |
+|---|---|
+| `rah-baseline` | Python model/tool loop with full tool observations. Ordinary tool errors are visible to the model. |
+| `rah-structured` | Python loop with head/tail compaction after 6,000 characters for large read and command output, at most two targeted repair hints for invalid arguments or tool errors, and one verification prompt after writes or commands when steps remain. Replay leaves recorded decisions untouched. |
+| `langgraph-react` | LangGraph StateGraph schedules separate model and tool nodes with conditional edges for completion and errors. The model sees each tool observation before choosing its next action and receives an extra instruction to match the requested output format. |
+
+[`agent_variants.py`](../src/rah/agent_variants.py) contains the policies
+and graph. LangGraph is pinned to 1.2.25, supports Python 3.12 and is
+licensed under MIT. This integration uses the StateGraph runtime
+with the project's protocol adapters. [Source](https://github.com/langchain-ai/langgraph) ·
+[Pinned release](https://pypi.org/project/langgraph/1.2.25/)
+
 `src/rah/harness.py::agent_loop` owns the loop. It supplies the system tool descriptions and user prompt, requests exactly one structured decision through llm-proxy, validates JSON and tool arguments, invokes sandbox-manager, appends the actual observation and repeats. A final decision or bounded failure emits one terminal result. Limits are 40 decisions, 300 seconds between decisions, 30 seconds per tool and 120 seconds per provider request; a blocking inference can extend the overall wall time beyond 300 seconds. Cancellation closes the sandbox independently of inference and suppresses late model results.
 
 `sandbox.py` creates one nonroot, network-disabled container per session. The seed workspace uses a 16 MiB tmpfs at `/work`. The mount workspace uses a propagated SSHFS bind at the same path. Both modes have an 8 MiB tmpfs at `/tmp`, a read-only root, all capabilities dropped, no-new-privileges, 256 MiB RAM without swap, one CPU and 64 PIDs. Only `worker.py` and package initialization enter the tool image. Fixture input is a bounded path-to-base64 mapping. Tools validate relative paths and resolved symlinks. Read/write support text codecs and base64, preserving binary and CRLF fixtures. Collected fixture symlinks and special files are rejected.

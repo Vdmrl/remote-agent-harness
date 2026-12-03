@@ -9,6 +9,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import yaml
+from rah.agent_variants import HARNESS_NAMES
 from rah.baf_checks import check
 from rah.client import Client, seed
 from rah.common import DIAGNOSTIC_CODES
@@ -22,12 +23,13 @@ def tasks(root):
     return sorted(result, key=lambda pair: pair[0]["id"])
 
 
-def run_one(client, task, directory, repeat, replay=False, evidence=None):
+def run_one(client, task, directory, repeat, replay=False, evidence=None, harness=None):
     sid, files, outcome, result, reason, passed = None, {}, "error", {}, "run did not complete", False
     started = time.monotonic()
     try:
         # Only the fixture directory crosses the trust boundary.
-        sid = client.provision(seed(directory / "fixture"))
+        options = {"harness": harness} if harness is not None else {}
+        sid = client.provision(seed(directory / "fixture"), **options)
         script = json.loads((directory / "replay.json").read_text(encoding="utf-8")) if replay else None
         op = client.send(sid, task["prompt"], request_id="baf-" + uuid.uuid4().hex, replay=script)
         result = client.wait(sid, op["request_id"], timeout=450)
@@ -59,6 +61,7 @@ def run_one(client, task, directory, repeat, replay=False, evidence=None):
                 passed, reason = False, reason + "; release failed"
     code = (result.get("error") or {}).get("code")
     return {"version": "0", "task": task["id"], "origin": task.get("origin", "course"), "repeat": repeat, "pass": passed, "reason": reason,
+            "harness": result.get("harness", harness),
             "usage": result.get("usage", {}), "seconds": round(time.monotonic() - started, 3), "outcome": outcome,
             "provider": result.get("provider", "unknown"), "model": result.get("model", "unknown"),
             "synthetic": bool(replay or result.get("synthetic")), "session_id": sid,
@@ -73,6 +76,7 @@ def main():
     parser.add_argument("--tasks", default="all", help="all, smoke (B1.1 through B9.1), or comma-separated IDs")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--concurrency", type=int, default=1)
+    parser.add_argument("--harness", choices=HARNESS_NAMES)
     parser.add_argument("--replay", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("results/baf.jsonl"))
     parser.add_argument("--evidence", type=Path, default=Path("results/evidence"))
@@ -92,7 +96,7 @@ def main():
     failed = 0
     try:
         with args.output.open("a", encoding="utf-8") as log, ThreadPoolExecutor(args.concurrency) as pool:
-            jobs = [pool.submit(run_one, client, spec, directory, repeat, args.replay, args.evidence)
+            jobs = [pool.submit(run_one, client, spec, directory, repeat, args.replay, args.evidence, args.harness)
                     for repeat in range(1, args.repeat + 1) for spec, directory in selected]
             for job in as_completed(jobs):
                 record = job.result()

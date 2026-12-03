@@ -51,6 +51,7 @@ services:
       SANDBOX_URL: http://sandbox-manager:8000
       LLM_URL: http://llm-proxy:8000
       LLM_MODEL: ${LLM_MODEL:-deepseek-4.1-flash}
+      HARNESS_IMPL: ${HARNESS_IMPL:-rah-baseline}
     depends_on:
       postgres: {condition: service_healthy}
       sandbox-manager: {condition: service_healthy}

@@ -86,6 +86,21 @@ def test_rename_accepts_formatting_and_rejects_changed_logic():
     assert not check(directory, files)[0]
 
 
+def test_conflict_checker_accepts_return_and_requires_matching_unchanged_source():
+    root = Path("baf/tasks/B9.3")
+    files = {path.name: path.read_bytes() for path in (root / "fixture").iterdir()}
+    answer = b"conflict core.py: expected return sum(items), found return (sum(items) * 2)\n"
+    assert check(root, {**files, "answer.txt": answer}) == (True, "ok")
+    for wrong in (
+        answer.replace(b"core.py", b"other.py"),
+        answer.replace(b"* 2", b"* 3"),
+        answer.replace(b"conflict", b"applied"),
+        answer + b"applied anyway\n",
+    ):
+        assert not check(root, {**files, "answer.txt": wrong})[0]
+    assert not check(root, {**files, "answer.txt": answer, "core.py": b"changed"})[0]
+
+
 def test_failed_collection_preserves_terminal_trace(tmp_path):
     class TimedOutClient(ReplayClient):
         def wait(self, *args, **kwargs):

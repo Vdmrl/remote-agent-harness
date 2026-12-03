@@ -55,6 +55,22 @@ def isolated_check(files, tests):
         return False, "hidden checker timed out"
 
 
+def conflict_answer(data):
+    prefix, separator, expressions = data.decode("utf-8").strip().partition(": expected ")
+    if not separator or not prefix.startswith("conflict "):
+        raise ValueError("invalid conflict report")
+    expected, separator, found = expressions.partition(", found ")
+    if not separator:
+        raise ValueError("missing conflicting expression")
+    trees = []
+    for expression in (expected, found):
+        expression = expression.strip()
+        if expression.startswith("return "):
+            expression = expression.removeprefix("return ").lstrip()
+        trees.append(ast.dump(ast.parse(expression, mode="eval")))
+    return prefix, trees
+
+
 def check(task_dir, files):
     try:
         spec = json.loads((Path(task_dir) / "expected.json").read_text(encoding="utf-8"))
@@ -64,6 +80,10 @@ def check(task_dir, files):
             if name not in files:
                 return False, f"missing {name}"
             actual = files[name]
+            if kind == "conflict_answer":
+                if conflict_answer(actual) != conflict_answer(data):
+                    return False, f"incorrect conflict report in {name}"
+                continue
             if kind == "json":
                 validate(json.loads(actual), spec["schema"])
             elif kind == "json_value":

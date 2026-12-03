@@ -13,24 +13,46 @@ x-runtime: &runtime
     timeout: 3s
     retries: 20
 
+x-database: &database
+  DATABASE_URL: postgresql://rah@postgres:5432/rah
+  PGPASSWORD: ${POSTGRES_PASSWORD:-${RAH_TOKEN}}
+
 services:
+  postgres:
+    image: postgres:16.8-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rah
+      POSTGRES_USER: rah
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${RAH_TOKEN}}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, rah, -d, rah]
+      interval: 3s
+      timeout: 3s
+      retries: 20
   gateway:
     <<: *runtime
     ports: ["${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8080}:8000"]
     environment:
+      <<: *database
       RAH_TOKEN: ${RAH_TOKEN:?set RAH_TOKEN in .env}
       CLIENT_TOKENS: ${CLIENT_TOKENS:-}
       HARNESS_URL: http://harness:8000
     depends_on:
+      postgres: {condition: service_healthy}
       harness: {condition: service_healthy}
   harness:
     <<: *runtime
     command: [uvicorn, rah.harness:app, --host, 0.0.0.0, --port, "8000", --no-access-log]
     environment:
+      <<: *database
       RAH_TOKEN: ${RAH_TOKEN}
       SANDBOX_URL: http://sandbox-manager:8000
       LLM_URL: http://llm-proxy:8000
+      LLM_MODEL: ${LLM_MODEL:-deepseek-4.1-flash}
     depends_on:
+      postgres: {condition: service_healthy}
       sandbox-manager: {condition: service_healthy}
       llm-proxy: {condition: service_healthy}
   sandbox-manager:
@@ -92,6 +114,9 @@ services:
     network_mode: none
     read_only: true
     cap_drop: [ALL]
+
+volumes:
+  postgres-data:
 
 networks:
   sandbox-egress:

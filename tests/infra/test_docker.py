@@ -245,7 +245,8 @@ def test_harness_restart_reaps_orphan(client):
     docker_client = engine()
     harness = compose_service("harness")
     sid = client.provision()
-    client.send(sid, "restart check", replay=[tool("exec", {"command": "sleep 100 & wait"}), final()])
+    replay = [tool("exec", {"command": "sleep 100 & wait"}), final()]
+    op = client.send(sid, "restart check", request_id="restart-check", replay=replay)
     worker = docker_client.containers.get("rah-" + sid)
     deadline = time.monotonic() + 10
     while len(worker.top()["Processes"]) < 3:
@@ -264,5 +265,14 @@ def test_harness_restart_reaps_orphan(client):
     try:
         with pytest.raises(docker.errors.NotFound):
             docker_client.containers.get("rah-" + sid)
+        recovered = client.send(sid, "restart check", request_id=op["request_id"], replay=replay)
+        assert recovered["state"] == "finished"
+        assert recovered["result"]["outcome"] == "failed"
+        events = client.request("GET", f"/v0/sessions/{sid}/trace")["events"]
+        assert [event["type"] for event in events] == ["started", "model", "result"]
+        assert [event["id"] for event in events] == [1, 2, 3]
+        with pytest.raises(httpx.HTTPStatusError) as collision:
+            client.send(sid, "different request", request_id=op["request_id"])
+        assert collision.value.response.status_code == 409
     finally:
         client.release(fresh)

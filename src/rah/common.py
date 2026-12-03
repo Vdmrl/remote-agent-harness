@@ -63,8 +63,18 @@ def app_for(role):
         if request.url.path == "/health":
             return await call_next(request)
         supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
+        public = role == "gateway" and request.method == "POST" and request.url.path in {
+            "/v0/auth/register", "/v0/auth/login",
+        }
         allowed = os.environ.get("CLIENT_TOKENS", token).split(",") if role == "gateway" else [token]
-        if not any(secrets.compare_digest(supplied, x.strip()) for x in allowed if x.strip()):
+        static = any(secrets.compare_digest(supplied, x.strip()) for x in allowed if x.strip())
+        user = None
+        if not public and not static and role == "gateway" and supplied and len(supplied) <= 256:
+            from rah import db
+            from starlette.concurrency import run_in_threadpool
+            if db.enabled():
+                user = await run_in_threadpool(db.authenticated_user, supplied)
+        if not public and not static and user is None:
             from fastapi.responses import JSONResponse
             return JSONResponse(error("auth", "unauthorized"), status_code=401)
         if request.headers.get("x-schema-version") != VERSION:
@@ -77,7 +87,9 @@ def app_for(role):
                 from fastapi.responses import JSONResponse
                 return JSONResponse(error("validation", "request too large"), status_code=413)
         request._body = bytes(body)
-        request.state.owner = hashlib.sha256(supplied.encode()).hexdigest()
+        request.state.owner = str(user["id"]) if user else hashlib.sha256(supplied.encode()).hexdigest()
+        request.state.user = user
+        request.state.token = supplied
         return await call_next(request)
 
     @app.get("/health")

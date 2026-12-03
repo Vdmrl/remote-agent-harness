@@ -28,6 +28,17 @@
           <input id="token" name="token" type="password" required autocomplete="off" spellcheck="false">
           <button type="submit" id="connection-action">Connect</button>
         </form>
+        <form id="account-form" method="post">
+          <label for="username">Username</label>
+          <input id="username" required minlength="3" maxlength="64" autocomplete="username">
+          <label for="password">Password</label>
+          <input id="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password">
+          <div class="workspace-actions">
+            <button type="submit" id="login">Login</button>
+            <button type="submit" id="register" class="secondary">Register</button>
+          </div>
+        </form>
+        <button id="logout" type="button" class="secondary" hidden>Logout</button>
       </section>
       <section aria-labelledby="workspace-heading">
         <h2 id="workspace-heading">Local workspace</h2>

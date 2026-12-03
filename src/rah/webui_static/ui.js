@@ -56,6 +56,9 @@ function render() {
     tunnel === "closed" ? "Tunnel disconnected" : "Tunnel inactive", tunnel);
   setSignal("run-state", outcome || "Ready", outcome || "");
   byId("server").readOnly = byId("token").readOnly = connected;
+  byId("account-form").hidden = connected;
+  byId("logout").hidden = !connected || !settings.username;
+  byId("logout").disabled = acting;
   byId("mount").disabled = !connected || acting || busy || !byId("folder").value.trim();
   byId("unmount").disabled = acting || busy || !mount_mode;
   byId("mount-modes").disabled = busy || acting;
@@ -236,6 +239,26 @@ submit("connection-form", async () => {
     adopt(state);
   }
 });
+
+byId("account-form").addEventListener("submit", event => {
+  event.preventDefault();
+  action(async () => {
+    try {
+      const state = await api("account", {
+        server: byId("server").value,
+        username: byId("username").value,
+        password: byId("password").value,
+        create_account: event.submitter?.id === "register",
+      });
+      byId("messages").replaceChildren(byId("chat-empty"));
+      byId("chat-empty").hidden = false;
+      adopt(state);
+    } finally {
+      byId("password").value = "";
+    }
+  });
+});
+byId("logout").addEventListener("click", () => action(async () => adopt(await api("logout", {}))));
 
 submit("mount-form", async () => {
   setSignal("tunnel-state", "Opening tunnel…", "busy");

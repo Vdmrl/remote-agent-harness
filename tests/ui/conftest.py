@@ -95,10 +95,26 @@ class MockGateway:
 
         @app.middleware("http")
         async def auth(request, call_next):
-            if request.headers.get("authorization") != f"Bearer {TOKEN}":
+            public = request.url.path in {"/v0/auth/register", "/v0/auth/login"}
+            if not public and request.headers.get("authorization") != f"Bearer {TOKEN}":
                 return JSONResponse({"error": "unauthorized"}, status_code=401)
             assert request.headers["x-schema-version"] == "0"
             return await call_next(request)
+
+        @app.post("/v0/auth/register")
+        async def register(body: dict):
+            self.account = body
+            return {"username": body["username"]}
+
+        @app.post("/v0/auth/login")
+        async def login(body: dict):
+            assert self.account == body
+            return {"token": TOKEN}
+
+        @app.post("/v0/auth/logout")
+        async def logout():
+            self.account_revoked = True
+            return {"status": "revoked"}
 
         @app.get("/v0/connect")
         async def connect():

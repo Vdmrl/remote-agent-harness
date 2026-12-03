@@ -68,6 +68,22 @@ def test_connect_rejects_wrong_token_then_connects_and_disconnects(page, webui):
     assert sid in mock.released
 
 
+def test_register_login_and_logout(page, webui):
+    mock, _ = webui
+    page.get_by_label("Username").fill("demo-user")
+    page.get_by_label("Password", exact=True).fill("a test password")
+    page.get_by_role("button", name="Register", exact=True).click()
+    expect(page.locator("#connection-state")).to_have_text("Connected")
+    page.get_by_role("button", name="Logout", exact=True).click()
+    expect(page.locator("#connection-state")).to_have_text("Disconnected")
+    assert mock.account_revoked
+    expect(page.get_by_label("Password", exact=True)).to_have_value("")
+    page.get_by_label("Username").fill("demo-user")
+    page.get_by_label("Password", exact=True).fill("a test password")
+    page.get_by_role("button", name="Login", exact=True).click()
+    expect(page.locator("#connection-state")).to_have_text("Connected")
+
+
 @pytest.mark.parametrize("mode,label", [("ro", "Read-only"), ("rw", "Read-write")])
 def test_browse_mount_and_unmount(page, webui, tmp_path, mode, label):
     mock, _ = webui

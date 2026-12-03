@@ -1,12 +1,57 @@
 import json
 import os
 import httpx
-from fastapi import Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from rah.common import app_for, headers, remote
+from rah import db
+from rah.common import app_for, headers, remote, validate_payload
 
 app = app_for("gateway")
 HARNESS = os.environ.get("HARNESS_URL", "http://harness:8000")
+
+
+@app.on_event("startup")
+def prepare_database():
+    if db.enabled():
+        db.initialize()
+
+
+def account_credentials(body):
+    validate_payload("client-server", "credentials", body)
+    if not db.enabled():
+        raise HTTPException(503, "database authentication unavailable")
+    return body["username"], body["password"]
+
+
+@app.post("/v0/auth/register", status_code=201)
+def register(body: dict):
+    user = db.register(*account_credentials(body))
+    if user is None:
+        raise HTTPException(409, "username already registered")
+    return {"version": "0", "id": str(user["id"]), "username": user["username"]}
+
+
+@app.post("/v0/auth/login")
+def login(body: dict):
+    token = db.login(*account_credentials(body))
+    if token is None:
+        raise HTTPException(401, "invalid credentials")
+    return JSONResponse({"version": "0", **token}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/v0/auth/me")
+def me(request: Request):
+    user = request.state.user
+    return {"version": "0", "id": request.state.owner, "username": user["username"] if user else None,
+            "auth": "account" if user else "static"}
+
+
+@app.post("/v0/auth/logout")
+def logout(request: Request):
+    if request.state.user is None:
+        raise HTTPException(400, "logout requires an account token")
+    db.logout(request.state.token)
+    return {"version": "0", "status": "revoked"}
 
 
 @app.api_route("/v0/{path:path}", methods=["GET", "POST"])

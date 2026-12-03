@@ -10,6 +10,7 @@ import uuid
 from fastapi import Header, HTTPException
 from fastapi.responses import StreamingResponse
 
+from rah import db
 from rah.common import DIAGNOSTIC_CODES, app_for, remote, validate_payload
 from rah.protocol import SYSTEM, decision
 
@@ -24,7 +25,18 @@ EPOCH = uuid.uuid4().hex
 
 @app.on_event("startup")
 def reconcile_sandboxes():
+    if db.enabled():
+        db.initialize()
     remote(SANDBOX + "/v0/reset", "POST", {"epoch": EPOCH})
+    if db.enabled():
+        for sid in db.interrupted_sessions():
+            s = db.load_session(sid)
+            s["released"] = True
+            for op in s["operations"].values():
+                finish(s, op, {"outcome": "failed", "error": {
+                    "type": "sandbox", "message": "harness restarted; sandbox no longer available",
+                }, "usage": {}}, force=True)
+            db.save_state(s, "released")
 
 
 @app.get("/v0/connect")
@@ -35,15 +47,22 @@ def connect(x_owner: str = Header(default="")):
 
 
 def owned(sid, owner):
-    s = sessions.get(sid)
+    if not owner:
+        raise HTTPException(404, "unknown session")
+    with lock:
+        s = sessions.get(sid)
+        if s is None and db.enabled():
+            s = db.load_session(sid)
     if not s or not owner or s["owner"] != owner:
         raise HTTPException(404, "unknown session")
     return s
 
 
-def emit(s, kind, data, details=None):
+def emit(s, kind, data, details=None, op=None):
     with lock:
         event = {"version": "0", "id": len(s["events"]) + 1, "type": kind, "data": data}
+        if db.enabled():
+            db.save_event(s, event, op)
         s["events"].append(event)
         if details is not None:
             previews = s.setdefault("event_details", {})
@@ -74,7 +93,7 @@ def finish(s, op, result, force=False):
         op.update(state="finished", result={"version": "0", **result})
         s["result"] = op["result"]
         code = (result.get("error") or {}).get("code")
-        emit(s, "result", {"request_id": op["request_id"], "outcome": result["outcome"], "error_type": (result.get("error") or {}).get("type"), "error_code": code if isinstance(code, str) and code in DIAGNOSTIC_CODES else None, "model": result.get("model"), "provider": result.get("provider"), "usage": result.get("usage", {}), "seconds": result.get("seconds", 0)})
+        emit(s, "result", {"request_id": op["request_id"], "outcome": result["outcome"], "error_type": (result.get("error") or {}).get("type"), "error_code": code if isinstance(code, str) and code in DIAGNOSTIC_CODES else None, "model": result.get("model"), "provider": result.get("provider"), "usage": result.get("usage", {}), "seconds": result.get("seconds", 0)}, op=op)
 
 
 @app.post("/v0/sessions")
@@ -96,10 +115,23 @@ def provision(body: dict, x_owner: str = Header(default="")):
             if sessions[sid]["fingerprint"] != fingerprint:
                 raise HTTPException(409, "provision request_id conflict")
         else:
-            if sum(not session["released"] for session in sessions.values()) >= 128:
-                raise HTTPException(429, "active session capacity reached; release a session before provisioning")
             sid = uuid.uuid4().hex
-            sessions[sid] = {"owner": x_owner, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False, "provision_lock": threading.Lock()}
+            if db.enabled():
+                reservation = db.reserve_session(sid, x_owner, "rah-baseline", os.getenv("LLM_MODEL"),
+                                                 workspace, rid, fingerprint)
+                if reservation is None:
+                    raise HTTPException(429, "active session capacity reached; release a session before provisioning")
+                prior, prior_fingerprint = reservation
+                if prior_fingerprint != fingerprint:
+                    raise HTTPException(409, "provision request_id conflict")
+                if prior != sid:
+                    historical = db.load_session(prior)
+                    if historical["workspace_mode"] == "mount":
+                        raise HTTPException(409, "mount ticket expired; use a new request_id")
+                    return {"version": "0", "session_id": prior}
+            elif sum(not session["released"] for session in sessions.values()) >= 128:
+                raise HTTPException(429, "active session capacity reached; release a session before provisioning")
+            sessions[sid] = {"sid": sid, "owner": x_owner, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False, "provision_lock": threading.Lock()}
             if rid:
                 provisions[key] = sid
         s = sessions[sid]
@@ -110,6 +142,8 @@ def provision(body: dict, x_owner: str = Header(default="")):
             if "mount_mode" in workspace:
                 s["mount"] = result["mount"]
                 s["mount_attached"] = False
+            if db.enabled():
+                db.save_state(s, "ready")
             s["provisioned"] = True
     result = {"version": "0", "session_id": sid}
     if s.get("mount"):
@@ -208,7 +242,11 @@ def run(sid: str, body: dict, x_owner: str = Header(default="")):
         op = {"version": "0", "request_id": rid, "state": "running", "fingerprint": fingerprint}
         s["operations"][rid] = op
         s["result"] = None
-        emit(s, "started", {"request_id": rid})
+        try:
+            emit(s, "started", {"request_id": rid}, op=op)
+        except Exception:
+            del s["operations"][rid]
+            raise
         threading.Thread(target=agent_loop, args=(sid, s, op, body), daemon=True).start()
     return {k: v for k, v in op.items() if k != "fingerprint"}
 
@@ -263,13 +301,16 @@ def events(sid: str, after: int = 0, last_event_id: str = Header(default=""), x_
 @app.post("/v0/sessions/{sid}/collect")
 def collect(sid: str, body: dict, x_owner: str = Header(default="")):
     validate_payload("client-server", "collect", body)
-    owned(sid, x_owner)
+    if owned(sid, x_owner)["released"]:
+        raise HTTPException(409, "session released")
     return remote(SANDBOX + f"/v0/sessions/{sid}/collect", "POST", body)
 
 
 @app.post("/v0/sessions/{sid}/cancel")
 def cancel(sid: str, x_owner: str = Header(default="")):
     s = owned(sid, x_owner)
+    if db.enabled() and s["released"]:
+        return {"version": "0", "state": "released"}
     with lock:
         s["cancelled"] = True
     try:
@@ -284,18 +325,24 @@ def cancel(sid: str, x_owner: str = Header(default="")):
         message = "workspace detached" if s.get("mount") else "sandbox removed; tmpfs artifacts lost"
         for op in s["operations"].values():
             finish(s, op, {"outcome": "cancelled", "error": {"type": "cancelled", "message": message}, "usage": {}})
+        if db.enabled() and s["released"]:
+            db.save_state(s, "released")
     return result
 
 
 @app.post("/v0/sessions/{sid}/release")
 def release(sid: str, x_owner: str = Header(default="")):
     s = owned(sid, x_owner)
+    if db.enabled() and s["released"]:
+        return {"version": "0", "state": "released"}
     if any(op["state"] == "running" for op in s["operations"].values()):
         cancel(sid, x_owner)
     result = remote(SANDBOX + f"/v0/sessions/{sid}/release", "POST", {})
     with lock:
         s["released"] = True
         s.pop("event_details", None)
+        if db.enabled():
+            db.save_state(s, "released")
     return result
 
 
@@ -312,4 +359,6 @@ def mount_lost(sid: str, x_owner: str = Header(default="")):
                 finish(s, op, {"outcome": "failed", "error": {
                     "type": "sandbox", "message": "workspace tunnel disconnected",
                 }, "usage": {}})
+            if db.enabled():
+                db.save_state(s, "released")
     return {"version": "0", "state": "released"}

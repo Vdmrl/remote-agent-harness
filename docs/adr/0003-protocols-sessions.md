@@ -1,6 +1,6 @@
 # 0003: HTTP/JSON, SSE and explicit operation IDs
 
-Status: accepted, 2026-11-05.
+Status: Superseded by [0006](0006-postgres-auth-persistence.md). Originally accepted on 2026-11-05.
 
 Parallel sessions use independent provisioning locks. Docker calls and tool
 execution in one session do not hold the shared session registry lock.

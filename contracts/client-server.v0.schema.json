@@ -3,6 +3,15 @@
   "$id": "urn:rah:client-server:0",
   "title": "Client to gateway/harness v0",
   "$defs": {
+    "credentials": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["username", "password"],
+      "properties": {
+        "username": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,63}$"},
+        "password": {"type": "string", "minLength": 12, "maxLength": 128}
+      }
+    },
     "provision": {
       "type": "object",
       "additionalProperties": false,

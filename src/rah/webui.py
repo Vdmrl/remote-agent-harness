@@ -40,6 +40,13 @@ class Connection(BaseModel):
     token: str = Field(min_length=1, max_length=2048)
 
 
+class Account(BaseModel):
+    server: str = Field(min_length=1, max_length=2048)
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=12, max_length=128)
+    create_account: bool = False
+
+
 class MountFolder(BaseModel):
     path: str = Field(min_length=1, max_length=4096)
     mode: Literal["ro", "rw"]
@@ -53,6 +60,7 @@ class LocalSession:
     def __init__(self):
         self.lock = asyncio.Lock()
         self.client = None
+        self.username = None
         self.sid = None
         self.mount_context = None
         self.tunnel = None
@@ -69,6 +77,7 @@ class LocalSession:
             "folder": self.folder, "mount_mode": self.mode,
             "tunnel": ("closed" if self.tunnel.is_closed() else "active") if self.tunnel else "unmounted",
             "run_id": self.run, "outcome": self.outcome,
+            "username": self.username,
         }
 
     def require_client(self):
@@ -89,7 +98,7 @@ class LocalSession:
         elif sid is not None:
             await asyncio.to_thread(self.client.release, sid)
 
-    async def disconnect(self, idle_seconds=None):
+    async def disconnect(self, idle_seconds=None, *, revoke=False):
         async with self.lock:
             if idle_seconds is not None and time.monotonic() - self.last_seen < idle_seconds:
                 return
@@ -97,8 +106,12 @@ class LocalSession:
                 try:
                     await self.close_workspace()
                 finally:
-                    await asyncio.to_thread(self.client.close)
-                    self.client = None
+                    try:
+                        if revoke and self.username is not None:
+                            await asyncio.to_thread(self.client.logout)
+                    finally:
+                        await asyncio.to_thread(self.client.close)
+                        self.client = self.username = None
 
 
 def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
@@ -189,8 +202,7 @@ def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
         return {"path": str(folder), "parent": str(folder.parent),
                 "directories": sorted(dirs, key=lambda entry: entry["name"].casefold()), "roots": sorted(roots)}
 
-    @app.post("/local/connect")
-    async def connect(body: Connection):
+    async def open_connection(body):
         async with session.lock:
             if session.client is not None:
                 raise HTTPException(409, "Disconnect the current session first.")
@@ -198,17 +210,35 @@ def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
                 url = httpx.URL(body.server.strip())
                 if url.scheme not in {"http", "https"} or not url.host or url.userinfo or url.query or url.fragment:
                     raise ValueError("invalid URL")
-                client = Client(str(url), body.token)
+                client = Client(str(url), body.token if isinstance(body, Connection) else "")
             except (ValueError, httpx.InvalidURL):
                 raise HTTPException(400, "Enter a valid HTTP or HTTPS server URL.") from None
             try:
+                if isinstance(body, Account):
+                    if body.create_account:
+                        await asyncio.to_thread(client.register, body.username, body.password)
+                    await asyncio.to_thread(client.login, body.username, body.password)
                 await asyncio.to_thread(client.connect)
                 sid = await asyncio.to_thread(client.provision)
             except BaseException:
                 await asyncio.to_thread(client.close)
                 raise
             session.client, session.sid = client, sid
+            session.username = body.username if isinstance(body, Account) else None
             return session.state()
+
+    @app.post("/local/connect")
+    async def connect(body: Connection):
+        return await open_connection(body)
+
+    @app.post("/local/account")
+    async def account(body: Account):
+        return await open_connection(body)
+
+    @app.post("/local/logout")
+    async def logout():
+        await session.disconnect(revoke=True)
+        return session.state()
 
     @app.post("/local/disconnect")
     async def disconnect():

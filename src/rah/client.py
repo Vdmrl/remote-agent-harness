@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import base64
+import getpass
 from contextlib import asynccontextmanager
 import json
 import os
@@ -34,7 +35,10 @@ def seed(folder):
 
 class Client:
     def __init__(self, server, token, transport=None):
-        self.http = httpx.Client(base_url=server.rstrip("/"), headers={"Authorization": "Bearer " + token, "X-Schema-Version": "0"}, timeout=140, transport=transport)
+        headers = {"X-Schema-Version": "0"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        self.http = httpx.Client(base_url=server.rstrip("/"), headers=headers, timeout=140, transport=transport)
 
     def close(self):
         self.http.close()
@@ -51,6 +55,17 @@ class Client:
 
     def connect(self):
         return self.request("GET", "/v0/connect")
+
+    def register(self, username, password):
+        return self.request("POST", "/v0/auth/register", {"username": username, "password": password})
+
+    def login(self, username, password):
+        result = self.request("POST", "/v0/auth/login", {"username": username, "password": password})
+        self.http.headers["Authorization"] = "Bearer " + result["token"]
+        return result
+
+    def logout(self):
+        return self.request("POST", "/v0/auth/logout")
 
     def provision(self, files=None, request_id=None, *, network_profile="none"):
         body = {"files": files or {}, "request_id": request_id or uuid.uuid4().hex}
@@ -171,6 +186,9 @@ def main():
     parser.add_argument("--token", default=os.environ.get("RAH_CLIENT_TOKEN", ""))
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("connect")
+    for action in ("register", "login"):
+        sub.add_parser(action).add_argument("username")
+    sub.add_parser("logout")
     ui = sub.add_parser("ui", help="Start the local browser client")
     ui.add_argument("--host", default="127.0.0.1")
     ui.add_argument("--port", type=int, default=8765)
@@ -209,6 +227,10 @@ def main():
     try:
         if args.command == "connect":
             result = client.connect()
+        elif args.command in {"register", "login"}:
+            result = getattr(client, args.command)(args.username, getpass.getpass())
+        elif args.command == "logout":
+            result = client.logout()
         elif args.command == "provision":
             if args.mount:
                 try:

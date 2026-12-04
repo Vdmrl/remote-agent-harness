@@ -65,6 +65,8 @@ def conflict_answer(data):
     trees = []
     for expression in (expected, found):
         expression = expression.strip()
+        if expression.startswith("`") and expression.endswith("`"):
+            expression = expression[1:-1].strip()
         if expression.startswith("return "):
             expression = expression.removeprefix("return ").lstrip()
         trees.append(ast.dump(ast.parse(expression, mode="eval")))

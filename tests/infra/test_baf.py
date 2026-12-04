@@ -91,9 +91,13 @@ def test_conflict_checker_accepts_return_and_requires_matching_unchanged_source(
     files = {path.name: path.read_bytes() for path in (root / "fixture").iterdir()}
     answer = b"conflict core.py: expected return sum(items), found return (sum(items) * 2)\n"
     assert check(root, {**files, "answer.txt": answer}) == (True, "ok")
+    marked_up = b"conflict core.py: expected `return sum(items)`, found `return sum(items) * 2`\n"
+    assert check(root, {**files, "answer.txt": marked_up}) == (True, "ok")
     for wrong in (
         answer.replace(b"core.py", b"other.py"),
         answer.replace(b"* 2", b"* 3"),
+        marked_up.replace(b"* 2", b"* 3"),
+        marked_up.replace(b"`", b"", 1),
         answer.replace(b"conflict", b"applied"),
         answer + b"applied anyway\n",
     ):

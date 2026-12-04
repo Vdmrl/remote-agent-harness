@@ -6,5 +6,6 @@
 - [0004 Reverse SFTP and SSHFS workspace](0004-mounting.md): accepted for checkpoint two.
 - [0005 Sandbox network policy](0005-network-policy.md) — accepted for checkpoint two.
 - [0006 PostgreSQL, accounts and session persistence](0006-postgres-auth-persistence.md) — accepted for checkpoint three.
+- [0007 Harness and model selection](0007-harness-llm-selection.md) — accepted for checkpoint three.
 
 Accepted records describe implementation choices; executed checks are recorded separately in [report.md](../report.md).

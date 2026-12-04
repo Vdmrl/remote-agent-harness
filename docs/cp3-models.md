@@ -8,7 +8,7 @@ the DeepSeek Flash families explicitly permitted by course rule 0-1.
 
 | Model | Artificial Analysis reference | LiteLLM structured probe |
 |---|---|---|
-| DeepSeek V4.1 Flash 1017 | 32 for Max, Index v5.0.2 | Primary model for the live smoke |
+| DeepSeek V4.1 Flash 1017 | 32 for Max, Index v5.0.2 | 5/5 live smoke (B1.1, B5.1, B9.3, C1, C4) |
 | DeepSeek V4 Flash 0731 | 35 for Max, model page displays Index v4.3 | HTTP 200, valid final decision |
 | Qwen3.8 27B | Published scores vary by reasoning setting. The exact setting behind the LiteLLM alias was unverified | HTTP 200, valid final decision |
 | Qwen3 Next 80B A3B Instruct FP8 | Index unavailable for the Instruct variant | Read timed out after 35 seconds |

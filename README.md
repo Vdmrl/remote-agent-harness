@@ -1,17 +1,17 @@
 # Remote Agent Harness
 
-[Checkpoint 2 presentation (HTML)](docs/presentation-cp2.html)
+[Checkpoint 3 report](docs/report.md) · [Checkpoint 3 presentation](docs/presentation-cp3.html) · [ADRs](docs/adr/) · [BAF catalogue](docs/baf.md) · [Harness guide](docs/harness.md) · [Raw results](results/) · [Checkpoint 2 presentation](docs/presentation-cp2.html)
 
-A custom Python agent harness for remote tool execution in disposable Docker sandboxes. It includes desktop and CLI clients, versioned protocols, session traces and reproducible evaluations. The harness owns model messages, tool decisions, observations and terminal results.
+A Python agent harness for remote tool execution in disposable Docker sandboxes. It includes browser and CLI clients, versioned protocols, session traces and reproducible evaluations. The harness owns model messages, tool decisions, observations and terminal results.
 
 `client → gateway → harness → llm-proxy → model` and `harness → sandbox-manager → Docker sandbox`.
-Only the manager sees the Docker socket. Only the gateway publishes a port. See [ADRs](docs/adr/README.md) and [contracts](contracts/README.md).
+Only sandbox-manager sees the Docker socket. Gateway publishes HTTP and mount-manager publishes SSH. PostgreSQL stores accounts, sessions and traces on the internal service network. See [ADRs](docs/adr/README.md) and [contracts](contracts/README.md).
 
 On Linux, install Docker Engine with Compose v2, Python 3.12+ and uv 0.11.13.
 
 ```bash
 cp .env.example .env
-# Set distinct random RAH_TOKEN and CLIENT_TOKENS values in .env.
+# Set distinct random RAH_TOKEN, CLIENT_TOKENS and POSTGRES_PASSWORD values in .env.
 docker compose up --build -d --wait
 uv sync --locked
 set -a; . ./.env; set +a
@@ -37,9 +37,10 @@ The mock lists files and finishes. Use synthetic replay or a live provider to so
 
 ### Reproduce checkpoint measurements
 
-Start Compose, export `RAH_CLIENT_TOKEN` with one value from `CLIENT_TOKENS`,
-and run from the repository root. Use a fresh output path for each BAF run
-since the JSONL runner appends records.
+For infrastructure measurements, start Compose with `LLM_PROVIDER=mock`.
+Export `RAH_CLIENT_TOKEN` with one value from `CLIENT_TOKENS` and run from the
+repository root. Use a fresh output path for each BAF run since the JSONL
+runner appends records.
 
 ```sh
 uv run rah-bench-mount --repeats 10 --output results/mount-bench.json
@@ -53,21 +54,28 @@ adds a local HTTP fixture for the network policy tests.
 ```sh
 docker compose -f docker-compose.yml -f tests/infra/compose.ci.yml up --build -d --wait
 make test-ci
+make baf-smoke
+uv run python scripts/cp3_mount_demo.py
 uv run rah-baf --tasks all --repeat 1 --concurrency 4 --replay --output results/chp2-full-replay.jsonl
 docker compose -f docker-compose.yml -f tests/infra/compose.ci.yml down -v
 ```
 
-For the live checkpoint run, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` to
+For the live Checkpoint 3 runs, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` to
 your LiteLLM endpoint, `LLM_API_KEY` locally, and
 `LLM_MODEL=deepseek-ai/DeepSeek-V4.1-Flash-1017`. Use the base Compose file.
 
 ```sh
 docker compose -f docker-compose.yml up --build -d --wait
-time uv run rah-baf --tasks all --repeat 1 --concurrency 3 --output results/chp2-deepseek-4.1-flash.jsonl --evidence results/chp2-deepseek-4.1-flash-evidence
-uv run python -m rah.baf_report results/chp2-deepseek-4.1-flash.jsonl
+uv run rah-baf --tasks B1.1,B5.1,B9.3,C1,C4 --concurrency 1 --output results/rerun-cp3-smoke.jsonl --evidence results/rerun-cp3-smoke-evidence
+time uv run rah-baf --tasks all --repeat 3 --concurrency 2 --harness rah-baseline --output results/rerun-baseline-v41.jsonl --evidence results/rerun-baseline-v41-evidence
+time uv run rah-baf --tasks all --repeat 3 --concurrency 2 --harness rah-structured --output results/rerun-structured-v41.jsonl --evidence results/rerun-structured-v41-evidence
+time uv run rah-baf --tasks all --repeat 3 --concurrency 2 --harness langgraph-react --output results/rerun-langgraph-v41.jsonl --evidence results/rerun-langgraph-v41-evidence
+LLM_MODEL=deepseek-ai/DeepSeek-V4-Flash-0731 docker compose up -d --no-deps --wait llm-proxy
+time uv run rah-baf --tasks all --repeat 3 --concurrency 2 --harness rah-baseline --output results/rerun-best-own-v4.jsonl --evidence results/rerun-best-own-v4-evidence
+make report-cp3
 ```
 
-In PowerShell, measure wall time by wrapping the runner in `Measure-Command`.
+For the fourth run we chose the stronger in-house variant by total passes, then elapsed time and total tokens. That was `rah-baseline`. In PowerShell, measure wall time with `Measure-Command`. `make report-cp3` reads the published JSONL and sidecar metadata. Pass your new files explicitly to `uv run python -X utf8 -m rah.baf_report --cp3` to analyze a rerun with matching metadata.
 Reproduce the historical first-checkpoint figures using the revisions,
 commands and provider configuration recorded in the first-checkpoint
 metadata linked from [the report](docs/report.md).
@@ -76,13 +84,13 @@ metadata linked from [the report](docs/report.md).
 
 On the client machine, run `uv run rah ui`. It serves the interface on [http://127.0.0.1:8765](http://127.0.0.1:8765) and opens your browser. Use `uv run rah ui --host 127.0.0.1 --port 8765 --no-browser` to open the page yourself. The startup fields read `RAH_SERVER` and `RAH_CLIENT_TOKEN` when set.
 
-Enter the server URL and the client token, then select **Connect**. With the server's `mount` profile running, enter a local path or use **Browse…**, choose `ro` or `rw`, and select **Mount**. Send a message to see the conversation and live events in separate panes. Expand a tool event to inspect its bounded arguments and output. **Cancel** ends the run. The event stream resumes from its cursor after a drop, and **Reconnect** restarts it manually. **Unmount**, **Disconnect**, and closing the browser tab release the workspace.
+Enter the server URL and register or sign in with a username and password. The Bearer tab also accepts a preissued client token. Enter a local path or use **Browse…**, choose `ro` or `rw`, and select **Mount**. Send a message to see live events, expand a tool event to inspect its output and use **Cancel** to end a run. Automatic and manual reconnect resume from the last event. **Unmount**, **Disconnect**, and closing the browser tab release the workspace.
 
 The local backend binds only to loopback. Keep it running while you use the browser client. See [client commands](client/README.md) for headless usage.
 
 ### Live mounted workspace
 
-Enable the `mount` profile on the server. Set `MOUNT_ROOT` to a dedicated, shared directory in the Linux Docker daemon's filesystem. On a native Linux host where the directory is private, prepare it on the daemon host:
+Set `MOUNT_ROOT` to a dedicated, shared directory in the Linux Docker daemon's filesystem. On a Linux VM, prepare it on the daemon host:
 
 ```bash
 mount_root=/tmp/rah-workspace-mounts
@@ -94,7 +102,7 @@ docker compose up --build -d --wait
 
 On the tested Docker Desktop WSL2 backend, use the daemon-native default `/tmp/rah-workspace-mounts`. Use a trusted network or TLS for the API that issues mount credentials. For a remote client, set `GATEWAY_BIND` and `MOUNT_SSH_BIND` to reachable addresses and allow the client to reach the API and `MOUNT_SSH_PORT` (default `2222`). Override the SSH hostname with `RAH_MOUNT_SSH_HOST` or `--mount-ssh-host` when it differs from the API hostname.
 
-Run the client on the machine holding the directory:
+On the other machine, run `uv run rah ui`, enter the VM's HTTPS Gateway URL, sign in, and mount a folder from that machine. For a headless client, `uv run rah register USER` and `uv run rah login USER` prompt for the password. Set the issued token in `RAH_CLIENT_TOKEN` before provisioning:
 
 ```bash
 export RAH_SERVER=https://gateway.example
@@ -117,7 +125,7 @@ uv run rah-baf --tasks all --repeat 3 --output results/real.jsonl
 
 Install the test browser once with `uv run playwright install chromium`. On a Linux machine that needs browser system packages, use `uv run playwright install --with-deps chromium`. The test suites use local mock HTTP and SSH services.
 
-The runner covers fifteen B1–B5 tasks with clean fixtures, hidden checkers, JSONL outcomes and sanitized trace metadata. Replay is synthetic infrastructure evidence. [BAF details](docs/baf.md), [verification report](docs/report.md).
+The runner covers 39 tasks across B1–B9 and C1–C4 with clean fixtures, hidden checkers, JSONL outcomes and sanitized trace metadata. Replay is synthetic infrastructure evidence. [BAF details](docs/baf.md), [verification report](docs/report.md).
 
 For live inference with an OpenAI-compatible provider, set `LLM_PROVIDER=http`, `LLM_PROVIDER_URL` (a `/v1` base URL or a full chat-completions endpoint), `LLM_API_KEY` and `LLM_MODEL` in `.env`, then recreate `llm-proxy`. The model defaults to `deepseek-4.1-flash`. Use the exact ID served by your provider. See the [HTTP provider configuration](docs/harness.md#openai-compatible-http-provider) for response formats and usage reporting.
 
@@ -125,6 +133,6 @@ For live inference with an OpenAI-compatible provider, set `LLM_PROVIDER=http`, 
 docker compose down -v --remove-orphans
 ```
 
-Compose shutdown calls manager cleanup. Manager startup reaps labeled orphan sandboxes after an interrupted shutdown. Service state is in memory. Restart invalidates sessions and idempotency history. See [ADR 0004](docs/adr/0004-mounting.md) for workspace transport and cleanup.
+Compose shutdown calls manager cleanup. Startup reaps labeled orphan sandboxes after an interrupted shutdown. PostgreSQL retains session metadata, idempotency responses and traces through a service restart. `down -v` removes the database volume. See [ADR 0004](docs/adr/0004-mounting.md) and [ADR 0006](docs/adr/0006-postgres-auth-persistence.md).
 
 The imported layout and upstream revision are recorded in [template-source.md](docs/template-source.md). [Checkpoint status](docs/checkpoint-1.md) and [course roadmap](docs/project-plan.md) distinguish implemented behavior from remaining work.

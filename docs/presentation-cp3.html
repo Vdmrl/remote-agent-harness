@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote Agent Harness — Чекпоинт 3</title>
+<style>
+:root{color-scheme:light;--paper:#f6f8f4;--ink:#18281f;--green:#18563d;--muted:#4d6255;--line:#a1b3a5;--rule:#d4dfd5;--tint:#e9f2ea;--white:#fff;font:17px/1.45 "Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:minmax(0,1fr)}
+header,footer{background:var(--paper);padding:.75rem clamp(1rem,5vw,5rem);display:flex;align-items:center;justify-content:space-between;gap:1rem;color:var(--muted);font-size:.85rem}
+header{border-bottom:1px solid var(--rule)}header strong{color:var(--ink)}footer{border-top:1px solid var(--rule);position:sticky;bottom:0}
+main{width:min(100%,1440px);min-width:0;margin:auto;padding:clamp(1rem,4vh,2.8rem) clamp(1rem,5vw,5rem)}section[hidden]{display:none}
+h1,h2,h3,p,figure{margin:0}h1,h2{line-height:1.05;letter-spacing:-.034em}h1{font-size:clamp(3.25rem,8vw,6rem);max-width:10ch}h2{font-size:clamp(2rem,4.5vw,3.6rem);margin-bottom:clamp(.85rem,3vh,1.6rem)}h3{font-size:1rem;margin-bottom:.35rem}
+p{max-width:69ch}a{color:var(--green);text-underline-offset:.18em}a:hover{text-decoration-thickness:2px}code,output,.n{font-family:Consolas,ui-monospace,monospace;font-variant-numeric:tabular-nums}code{overflow-wrap:anywhere}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px}::selection{background:#cce6d3}
+.cover,.split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,4vw,3.7rem)}.cover{grid-template-columns:1.35fr 1fr;align-items:end;padding:clamp(1.5rem,7vh,5rem) 0}.sub{margin-top:.6rem;color:var(--green);font-size:clamp(1.4rem,4vw,2.7rem);font-weight:650}.cover dl{border-top:2px solid var(--green);margin:0;padding-top:1rem}.cover dt{color:var(--muted);font-size:.82rem}.cover dd{margin:.18rem 0 .85rem}
+.scroll{overflow-x:auto}.scroll:focus-visible{outline-offset:-3px}table{border-collapse:collapse;width:100%;text-align:left;font-size:clamp(.84rem,1.6vw,1rem)}th,td{border-bottom:1px solid var(--rule);padding:.58rem .68rem;vertical-align:top}thead{color:var(--green);background:var(--tint)}.n{text-align:right;white-space:nowrap}
+figure svg{width:100%;min-width:950px;max-height:58vh;display:block}.arch text{fill:var(--ink);font-size:16px}.arch .minor{font-size:13px;fill:var(--muted)}.arch .title{font-size:17px;font-weight:700}.arch rect{stroke:var(--line);stroke-width:1.5;fill:var(--white);rx:5}.arch .outer{fill:none}.arch .compose{fill:var(--tint);stroke:var(--green)}.arch .worker{stroke:var(--green);stroke-width:2}.edge{fill:none;stroke:var(--green);stroke-width:1.6;marker-end:url(#arrow)}.two{marker-start:url(#arrow)}
+.cycle .edge{marker-end:url(#cycle-arrow)}.cycle .decision{fill:var(--tint);stroke:var(--green);stroke-width:1.5}
+.flow{display:flex;align-items:stretch;gap:1.35rem;list-style:none;padding:0;margin:.65rem 0 1rem}.flow li{flex:1;min-width:0;position:relative;display:grid;place-content:center;text-align:center;padding:.6rem .4rem;border:1px solid var(--line);background:var(--white);font-size:.86rem}.flow li+li::before{content:"→";position:absolute;left:-1.12rem;top:50%;translate:0 -50%;color:var(--green);font-weight:700}
+.list{padding-left:1.15rem;margin:0}.list li+li{margin-top:.46rem}.spaced{margin-top:1.15rem}.callout,.plan{padding:.7rem .86rem;margin-top:.85rem}.callout{color:var(--green);background:var(--tint)}.plan{border:1px dashed var(--green)}.plan li+li{margin-top:.85rem}.source,figcaption{color:var(--muted);font-size:.82rem;margin-top:.6rem}.proof{margin-top:.7rem;padding-top:.65rem;border-top:1px solid var(--rule)}
+nav{display:flex;align-items:center;gap:.45rem}button{display:grid;place-items:center;min-width:2.6rem;min-height:2.45rem;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--green);cursor:pointer}button:hover:not(:disabled){background:var(--tint)}button:disabled{opacity:.37;cursor:default}button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}output{min-width:5ch;text-align:center;color:var(--ink)}
+@media(max-width:760px){.cover,.split{grid-template-columns:1fr}.flow{flex-wrap:wrap;gap:.45rem}.flow li{flex:1 0 27%;overflow-wrap:anywhere}.flow li+li::before{display:none}figure svg{max-height:none}th,td{padding:.46rem .4rem}}
+#title-8{text-wrap:balance}
+@media(min-width:761px) and (max-height:760px){#slide-3 figure svg{max-height:51vh}}
+@media print{body{display:block;background:white}header,footer{display:none}main{width:100%;padding:0}section,section[hidden]{display:block;break-after:page;padding:.5cm 0}section:last-child{break-after:auto}figure svg{min-width:0;max-height:none}.scroll{overflow:visible}}
+
+.matrix{font-size:.77rem;line-height:1.2;min-width:57rem}
+.matrix th,.matrix td{padding:.32rem .55rem}
+.matrix-scroll{max-height:43vh;overflow:auto}
+.matrix-scroll thead{position:sticky;top:0}
+.basis{font-size:.77rem}
+.basis th,.basis td{padding:.4rem .3rem}
+.metric{font-variant-numeric:tabular-nums;white-space:nowrap}
+.chart svg{min-width:35rem;max-height:160px}
+.chart svg text{font:14px "Segoe UI",sans-serif;fill:var(--ink)}
+.chart svg rect{fill:var(--green)}
+</style>
+</head>
+<body>
+
+<header><strong>Remote Agent Harness</strong><span>Задание A · Чекпоинт 3</span></header>
+<main id="slides">
+<section class="cover" id="slide-1" aria-labelledby="title-1">
+  <div><h1 id="title-1">Remote Agent Harness</h1><p class="sub">Чекпоинт 3</p></div>
+  <dl>
+    <dt>Задача</dt><dd>Удалённый агент с изолированным выполнением команд</dd>
+    <dt>Стек</dt><dd>Python · FastAPI · Docker · PostgreSQL · SSHFS</dd>
+    <dt>Ревизия эксперимента</dt><dd><a href="https://github.com/Vdmrl/remote-agent-harness/commit/e8cfed7"><code>e8cfed7</code></a></dd>
+    <dt>Репозиторий</dt><dd><a href="https://github.com/Vdmrl/remote-agent-harness">Vdmrl/remote-agent-harness</a></dd>
+  </dl>
+</section>
+<section id="slide-2" aria-labelledby="title-2" hidden>
+  <h2 id="title-2">Границы системы</h2>
+  <figure>
+    <div class="scroll" tabindex="0" aria-label="Схема архитектуры">
+      <svg class="arch" viewBox="0 0 1240 490" role="img" aria-labelledby="arch-title arch-desc">
+        <title id="arch-title">Клиент, сервисы Compose и отдельный Worker</title>
+        <desc id="arch-desc">Gateway проверяет Bearer-токен. PostgreSQL хранит хеши токенов, сессии и трассы. Только LLM Proxy получает ключ провайдера. Команды идут через Sandbox Manager.</desc>
+        <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#18563d" stroke-width="1.2"/></marker></defs>
+        <rect class="outer" x="5" y="12" width="207" height="457"/><text class="title" x="20" y="40">Клиент</text>
+        <rect class="outer" x="277" y="12" width="790" height="457"/><text class="title" x="295" y="40">Сервер</text>
+        <rect class="compose" x="295" y="54" width="753" height="292"/><text class="title" x="310" y="80">Docker Compose · 7 сервисов</text>
+        <g text-anchor="middle">
+          <rect x="22" y="69" width="173" height="42"/><text x="109" y="96">Браузер · rah ui</text>
+          <rect x="22" y="140" width="173" height="50"/><text x="109" y="163">Локальный backend</text><text class="minor" x="109" y="180">HTTP / SSE</text>
+          <rect x="22" y="261" width="173" height="53"/><text x="109" y="284">Reverse SFTP</text><text class="minor" x="109" y="302">root jail · ro / rw</text>
+          <rect x="22" y="385" width="173" height="45"/><text x="109" y="413">Локальная папка</text>
+          <rect x="310" y="140" width="160" height="50"/><text x="390" y="163">gateway</text><text class="minor" x="390" y="180">Bearer → владелец</text>
+          <rect x="540" y="140" width="160" height="50"/><text x="620" y="170">harness</text>
+          <rect x="540" y="91" width="160" height="32"/><text x="620" y="111" class="minor">postgres · state / trace</text>
+          <rect x="817" y="140" width="176" height="50"/><text x="905" y="163">llm-proxy</text><text class="minor" x="905" y="180">LLM_API_KEY</text>
+          <rect x="310" y="261" width="160" height="53"/><text x="390" y="284">mount-manager</text><text class="minor" x="390" y="302">SYS_ADMIN · /dev/fuse</text>
+          <rect x="540" y="261" width="160" height="53"/><text x="620" y="291">sandbox-manager</text>
+          <rect x="817" y="261" width="176" height="53"/><text x="905" y="284">egress-proxy</text><text class="minor" x="905" y="302">internal: true</text>
+          <rect x="535" y="389" width="390" height="63" class="worker"/><text x="730" y="413">Изолированный Worker · /work (rslave)</text><text class="minor" x="730" y="437">UID 10001 · cap_drop: ALL · read-only rootfs · без секретов</text>
+          <rect x="1100" y="140" width="127" height="50"/><text x="1164" y="171">LiteLLM</text>
+        </g>
+        <path class="edge" d="M109 111V140"/><path class="edge two" d="M195 165H310"/>
+        <path class="edge" d="M470 165H540"/><path class="edge" d="M620 140V123"/>
+        <path class="edge" d="M700 165H817"/><path class="edge" d="M993 165H1100"/>
+        <path class="edge" d="M620 190V261"/><path class="edge" d="M620 314V389"/>
+        <path class="edge two" d="M195 287H310"/><path class="edge two" d="M109 385V314"/>
+        <path class="edge" d="M390 314V420H535"/><path class="edge" d="M905 389V314"/>
+        <path class="edge" d="M390 140V108H540"/>
+        <text class="minor" x="201" y="155">HTTP / SSE</text><text class="minor" x="703" y="155">HTTP/JSON</text>
+        <text class="minor" x="198" y="277">Reverse SSH</text><text class="minor" x="625" y="368">Docker API</text>
+        <text class="minor" x="397" y="405">SSHFS · rshared</text><text class="minor" x="913" y="365">allowlist</text>
+      </svg>
+    </div>
+    <figcaption>Сандбокс получает только выбранную рабочую папку. API, база и ключ модели остаются за границей Worker.</figcaption>
+  </figure>
+</section>
+<section id="slide-3" aria-labelledby="title-3" hidden>
+  <h2 id="title-3">Один запуск от входа до release</h2>
+  <figure>
+    <div class="scroll" tabindex="0" aria-label="Диаграмма последовательности">
+      <svg class="arch" viewBox="0 0 1050 382" role="img" aria-labelledby="sequence-title">
+        <title id="sequence-title">Запуск с Reverse SFTP и SSE</title>
+        <defs><marker id="seq-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#18563d" stroke-width="1.2"/></marker></defs>
+        <g fill="none" stroke="#a1b3a5" stroke-dasharray="5 5"><path d="M70 50V360M350 50V360M558 50V360M760 50V360M972 50V360"/></g>
+        <g text-anchor="middle" class="title"><text x="70" y="33">Клиент</text><text x="350" y="33">Gateway / Harness</text><text x="558" y="33">Mount Manager</text><text x="760" y="33">Sandbox Manager</text><text x="972" y="33">Worker</text></g>
+        <g fill="none" stroke="#18563d" stroke-width="1.5" marker-end="url(#seq-arrow)">
+          <path d="M70 82H350"/><path d="M70 121H350"/><path d="M70 160H558"/><path d="M70 199H350"/>
+          <path d="M350 238H760"/><path d="M760 238H972"/>
+          <path d="M350 277H70"/><path d="M70 316H350"/>
+        </g>
+        <g class="minor" text-anchor="middle">
+          <text x="210" y="75">POST /v0/auth/login → Bearer</text><text x="210" y="114">provision · workspace_mode=mount</text>
+          <text x="315" y="153">reverse SSH · затем attach через API</text><text x="210" y="192">POST runs · GET events</text>
+          <text x="676" y="231">tool/exec</text><text x="866" y="231">Docker exec · /work</text>
+          <text x="210" y="270">SSE · result</text><text x="210" y="309">release → unmount + destroy</text>
+        </g>
+      </svg>
+    </div>
+  </figure>
+  <p class="callout"><code>#1 started → #2 model → #3 tool/exec (0) → #4 model → #5 result/completed</code>. На клиенте появился <code>total.txt</code> со значением <strong>150</strong>.</p>
+  <p class="source">Локальный Compose, Windows ↔ Docker Desktop WSL2. Решения воспроизведены из replay. <a href="../results/cp3-mount-demo.json">События SSE</a></p>
+</section>
+<section id="slide-4" aria-labelledby="title-4" hidden>
+  <h2 id="title-4">Монтирование без копирования</h2>
+  <ol class="flow" aria-label="Путь файла"><li>Локальная папка</li><li>SFTP root jail<br>ro / rw · блок .git</li><li>Reverse SSH</li><li>SSHFS<br>cache=no · rshared</li><li>Worker /work<br>rslave</li></ol>
+  <div class="scroll" tabindex="0">
+    <table><thead><tr><th>Операция</th><th class="n">Медиана, мс</th><th class="n">p95, мс</th></tr></thead><tbody>
+      <tr><th scope="row">Обход дерева и stat</th><td class="n">770,59</td><td class="n">1 132,11</td></tr>
+      <tr><th scope="row">Чтение 16 × 4 КиБ</th><td class="n">813,21</td><td class="n">1 092,97</td></tr>
+      <tr><th scope="row">Чтение 4 МиБ</th><td class="n">130,48</td><td class="n">138,92</td></tr>
+      <tr><th scope="row">Запись 64 КиБ</th><td class="n">25,58</td><td class="n">30,36</td></tr>
+    </tbody></table>
+  </div>
+  <p class="callout">При <code>cache=no</code> 16 мелких файлов читаются в 6,2 раза дольше одного файла в 4 МиБ.</p>
+  <p class="source">10 повторов, Windows ↔ Docker Desktop WSL2. <a href="adr/0004-mounting.md">ADR 0004</a> · <a href="../results/mount-bench.json">Сырые замеры</a></p>
+</section>
+<section id="slide-5" aria-labelledby="title-5" hidden>
+  <h2 id="title-5">Изоляция Worker и хранение сессий</h2>
+  <div class="split">
+    <div>
+      <h3>Сеть и ресурсы</h3>
+      <ul class="list"><li><code>none</code> по умолчанию. В <code>allowlist</code> доступ через egress-proxy.</li><li>1 CPU, 256 МиБ RAM, 64 PID. Таймаут удаляет дерево процессов.</li></ul>
+      <h3 class="spaced">PostgreSQL и Auth</h3>
+      <ul class="list"><li>Пароли PBKDF2, хеши токенов с TTL, проверка владельца.</li><li>Trace и идемпотентные ответы переживают рестарт Harness.</li></ul>
+    </div>
+    <div>
+      <table><thead><tr><th>Метрика</th><th class="n">Медиана</th><th class="n">p95</th></tr></thead><tbody>
+        <tr><th scope="row">Cold start, мс</th><td class="n">2 627,89</td><td class="n">4 624,51</td></tr>
+        <tr><th scope="row">Docker exec, мс</th><td class="n">37,25</td><td class="n">41,44</td></tr>
+        <tr><th scope="row">Idle RAM, МиБ</th><td class="n">4,31</td><td class="n">4,37</td></tr>
+      </tbody></table>
+      <p class="source">10 повторов, Docker Engine 25.0.3. <a href="../results/sandbox-bench.json">Сырые замеры</a> · <a href="adr/0005-network-policy.md">ADR 0005</a> · <a href="adr/0006-postgres-auth-persistence.md">ADR 0006</a></p>
+    </div>
+  </div>
+</section>
+<section id="slide-6" aria-labelledby="title-6" hidden>
+  <h2 id="title-6">Что сравниваем</h2>
+  <table><thead><tr><th>Харнес</th><th>Цикл</th><th>Модель</th></tr></thead><tbody>
+    <tr><th scope="row">rah-baseline</th><td>Model → tool → observation</td><td>DeepSeek V4.1 Flash 1017</td></tr>
+    <tr><th scope="row">rah-structured</th><td>Компактизация, 2 попытки repair и 1 проверка перед final</td><td>DeepSeek V4.1 Flash 1017</td></tr>
+    <tr><th scope="row">langgraph-react</th><td>LangGraph 1.2.25 · ветвление model / tool</td><td>DeepSeek V4.1 Flash 1017</td></tr>
+    <tr><th scope="row" id="variant-alt">rah-baseline</th><td>Контроль влияния модели</td><td>DeepSeek V4 Flash 0731</td></tr>
+  </tbody></table>
+  <p class="callout">Каждая пара: 39 задач × 3 повтора. Фиксированы LLM Proxy, Worker, инструменты, фикстуры и лимит 2 параллельных сессий.</p>
+  <p class="source"><a href="harness.md">Конфигурации</a> · <a href="cp3-models.md">Допуск моделей</a></p>
+</section>
+<section id="slide-7" aria-labelledby="title-7" hidden>
+  <h2 id="title-7">Матрица «БАФ × пара»</h2>
+  <div id="matrix"><figure class="chart"><div class="scroll"><svg viewBox="0 0 920 111" role="img" aria-label="Общий pass rate четырёх пар"><text x="0" y="18">Baseline · V4.1</text><rect x="193" y="5" width="559.74" height="15" rx="3"/><text x="759.74" y="18">94.9% · 111/117</text><text x="0" y="45">Structured · V4.1</text><rect x="193" y="32" width="549.66" height="15" rx="3"/><text x="749.66" y="45">93.2% · 109/117</text><text x="0" y="72">LangGraph · V4.1</text><rect x="193" y="59" width="559.74" height="15" rx="3"/><text x="759.74" y="72">94.9% · 111/117</text><text x="0" y="99">Лучшая своя · V4</text><rect x="193" y="86" width="166.41" height="15" rx="3"/><text x="366.41" y="99">28.2% · 33/117</text></svg></div></figure><div class="scroll matrix-scroll" tabindex="0" aria-label="Метрики по всем БАФ"><table class="matrix"><thead><tr><th scope="col">БАФ · источник</th><th scope="col">Baseline · V4.1</th><th scope="col">Structured · V4.1</th><th scope="col">LangGraph · V4.1</th><th scope="col">Лучшая своя · V4</th></tr></thead><tbody><tr><th scope="row">B1 · course</th><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">19.9 s · 6962 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">29.0 s · 16102 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.1 s · 9826 tok</span></td><td><span class="metric"><strong>3/9 (33.3%)</strong> · 33%–33%</span><br><span class="metric">11.0 s · 2799 tok</span></td></tr><tr><th scope="row">B1 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">19.2 s · 1804 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.3 s · 2888 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">15.0 s · 1895 tok</span></td><td><span class="metric"><strong>0/3 (0.0%)</strong> · 0%–0%</span><br><span class="metric">9.4 s · 0 tok</span></td></tr><tr><th scope="row">B2 · course</th><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.2 s · 14882 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">25.3 s · 20265 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">25.0 s · 16248 tok</span></td><td><span class="metric"><strong>1/9 (11.1%)</strong> · 0%–33%</span><br><span class="metric">9.4 s · 158 tok</span></td></tr><tr><th scope="row">B2 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">24.0 s · 2897 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">28.3 s · 4160 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">22.8 s · 2806 tok</span></td><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">13.1 s · 1569 tok</span></td></tr><tr><th scope="row">B3 · course</th><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.7 s · 2834 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">30.9 s · 4704 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">20.9 s · 2735 tok</span></td><td><span class="metric"><strong>4/9 (44.4%)</strong> · 33%–67%</span><br><span class="metric">10.5 s · 640 tok</span></td></tr><tr><th scope="row">B3 · custom</th><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">102.7 s · 3740 tok</span></td><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">114.9 s · 8496 tok</span></td><td><span class="metric"><strong>1/3 (33.3%)</strong> · 0%–100%</span><br><span class="metric">155.4 s · 2966 tok</span></td><td><span class="metric"><strong>0/3 (0.0%)</strong> · 0%–0%</span><br><span class="metric">9.9 s · 0 tok</span></td></tr><tr><th scope="row">B4 · course</th><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">30.4 s · 3567 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">42.5 s · 6347 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">34.4 s · 3599 tok</span></td><td><span class="metric"><strong>1/9 (11.1%)</strong> · 0%–33%</span><br><span class="metric">9.3 s · 570 tok</span></td></tr><tr><th scope="row">B4 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">18.4 s · 2153 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">27.3 s · 4181 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">15.2 s · 2392 tok</span></td><td><span class="metric"><strong>1/3 (33.3%)</strong> · 0%–100%</span><br><span class="metric">9.6 s · 360 tok</span></td></tr><tr><th scope="row">B5 · course</th><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">23.2 s · 3150 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">27.5 s · 5971 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">19.2 s · 3268 tok</span></td><td><span class="metric"><strong>2/9 (22.2%)</strong> · 0%–33%</span><br><span class="metric">10.0 s · 319 tok</span></td></tr><tr><th scope="row">B5 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">24.9 s · 2919 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.6 s · 3509 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">19.1 s · 2832 tok</span></td><td><span class="metric"><strong>0/3 (0.0%)</strong> · 0%–0%</span><br><span class="metric">10.0 s · 539 tok</span></td></tr><tr><th scope="row">B6 · course</th><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">53.8 s · 4527 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">74.6 s · 7990 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">57.7 s · 4507 tok</span></td><td><span class="metric"><strong>0/9 (0.0%)</strong> · 0%–0%</span><br><span class="metric">9.2 s · 16484 tok</span></td></tr><tr><th scope="row">B6 · custom</th><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">58.8 s · 2817 tok</span></td><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">76.0 s · 6041 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">42.5 s · 4761 tok</span></td><td><span class="metric"><strong>0/3 (0.0%)</strong> · 0%–0%</span><br><span class="metric">8.8 s · 911 tok</span></td></tr><tr><th scope="row">B7 · course</th><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">18.4 s · 1771 tok</span></td><td><span class="metric"><strong>7/9 (77.8%)</strong> · 33%–100%</span><br><span class="metric">25.1 s · 2570 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">20.6 s · 2132 tok</span></td><td><span class="metric"><strong>3/9 (33.3%)</strong> · 33%–33%</span><br><span class="metric">9.5 s · 766 tok</span></td></tr><tr><th scope="row">B7 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">25.6 s · 2310 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">30.6 s · 3787 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.0 s · 2351 tok</span></td><td><span class="metric"><strong>1/3 (33.3%)</strong> · 0%–100%</span><br><span class="metric">8.7 s · 851 tok</span></td></tr><tr><th scope="row">B8 · course</th><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">35.6 s · 4791 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">35.7 s · 6928 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">28.3 s · 5099 tok</span></td><td><span class="metric"><strong>2/9 (22.2%)</strong> · 0%–67%</span><br><span class="metric">9.2 s · 1270 tok</span></td></tr><tr><th scope="row">B8 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">24.7 s · 2582 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">26.0 s · 4268 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">21.0 s · 3529 tok</span></td><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">10.0 s · 1572 tok</span></td></tr><tr><th scope="row">B9 · custom</th><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">32.5 s · 4590 tok</span></td><td><span class="metric"><strong>8/9 (88.9%)</strong> · 67%–100%</span><br><span class="metric">37.2 s · 6277 tok</span></td><td><span class="metric"><strong>9/9 (100.0%)</strong> · 100%–100%</span><br><span class="metric">29.0 s · 4494 tok</span></td><td><span class="metric"><strong>2/9 (22.2%)</strong> · 0%–33%</span><br><span class="metric">12.3 s · 535 tok</span></td></tr><tr><th scope="row">C1 · course</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">32.1 s · 4622 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">45.9 s · 6816 tok</span></td><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">29.6 s · 3149 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">22.7 s · 4480 tok</span></td></tr><tr><th scope="row">C2 · course</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">32.6 s · 4677 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">33.4 s · 5072 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">29.9 s · 4508 tok</span></td><td><span class="metric"><strong>1/3 (33.3%)</strong> · 0%–100%</span><br><span class="metric">7.8 s · 2308 tok</span></td></tr><tr><th scope="row">C3 · course</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">40.3 s · 6720 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">53.0 s · 12493 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">48.6 s · 10072 tok</span></td><td><span class="metric"><strong>2/3 (66.7%)</strong> · 0%–100%</span><br><span class="metric">23.2 s · 4677 tok</span></td></tr><tr><th scope="row">C4 · custom</th><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">27.9 s · 4812 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">38.0 s · 6596 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">29.5 s · 4950 tok</span></td><td><span class="metric"><strong>3/3 (100.0%)</strong> · 100%–100%</span><br><span class="metric">19.6 s · 4429 tok</span></td></tr><tr><th scope="row">Total</th><td><span class="metric"><strong>111/117 (94.9%)</strong> · 92%–97%</span><br><span class="metric">25.6 s · 4699 tok</span></td><td><span class="metric"><strong>109/117 (93.2%)</strong> · 90%–97%</span><br><span class="metric">30.9 s · 7686 tok</span></td><td><span class="metric"><strong>111/117 (94.9%)</strong> · 92%–97%</span><br><span class="metric">25.5 s · 5178 tok</span></td><td><span class="metric"><strong>33/117 (28.2%)</strong> · 21%–36%</span><br><span class="metric">10.0 s · 2367 tok</span></td></tr></tbody></table></div><p class="source">В ячейке: pass rate · min–max по повторам · медиана времени · средние токены.</p></div>
+  <p class="source"><a href="report.md#checkpoint-3">Сводка и сырые данные</a></p>
+</section>
+<section id="slide-8" aria-labelledby="title-8" hidden>
+  <h2 id="title-8">Предсказывает ли базис составные задачи?</h2>
+  <div class="split"><div id="basis"><h3>Оценка / факт</h3><div class="scroll" tabindex="0"><table class="basis"><thead><tr><th scope="col">Составная</th><th scope="col">Атомарные</th><th scope="col">Baseline</th><th scope="col">Structured</th><th scope="col">LangGraph</th><th scope="col">V4</th></tr></thead><tbody><tr><th scope="row">C1</th><td>B2 → B1 → B7 → B4 → B5</td><td>92% / 100%</td><td>83% / 100%</td><td>84% / 67%</td><td>0% / 100%</td></tr><tr><th scope="row">C2</th><td>B2 → B8 → B7 → B3</td><td>84% / 100%</td><td>64% / 100%</td><td>76% / 100%</td><td>1% / 33%</td></tr><tr><th scope="row">C3</th><td>B1 → B6 → B5 → B4</td><td>76% / 100%</td><td>83% / 100%</td><td>84% / 100%</td><td>0% / 67%</td></tr><tr><th scope="row">C4</th><td>B2 → B9 → B4 → B5</td><td>89% / 100%</td><td>89% / 100%</td><td>84% / 100%</td><td>0% / 100%</td></tr></tbody></table></div><p class="source">12/16 в пределах одной попытки. Базовая оценка перемножает атомарные pass rate.</p></div><div id="failures"><h3>Частые причины провалов</h3><ul class="list"><li><code>provider_decision_invalid</code> · 89</li><li><code>checker</code> · 8</li><li><code>provider_transport</code> · 5</li><li><code>provider_response_json</code> · 2</li></ul><p class="source"><a href="report.md#trace-failure-analysis">Разбор по трейсам</a></p></div></div>
+</section>
+<section id="slide-9" aria-labelledby="title-9" hidden>
+  <h2 id="title-9">Выбор пары</h2>
+  <div id="choice"><h3>rah-baseline + deepseek-ai/DeepSeek-V4.1-Flash-1017</h3><p class="sub">111/117 · 94.9%</p><p class="spaced">Повторы 38/39, 37/39, 36/39. Медиана 25.6 с. 4699 токенов в среднем на попытку.</p><ul class="list spaced"><li>Сначала сравниваем число успешных задач, затем время и токены.</li><li>Время и токены включают неуспешные попытки, поэтому оцениваем их вместе с качеством.</li><li>Результаты составных задач измеряем отдельными прогонами.</li></ul></div>
+  <p class="source"><a href="report.md#checkpoint-3">Отчёт</a> · <a href="adr/0007-harness-llm-selection.md">ADR 0007</a></p>
+</section>
+</main>
+<footer>
+  <span>Навигация · клавиши ← / →</span>
+  <nav aria-label="Навигация по слайдам">
+    <button id="previous" aria-label="Предыдущий слайд" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg></button>
+    <output id="counter" aria-live="polite">1 / 9</output>
+    <button id="next" aria-label="Следующий слайд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+  </nav>
+</footer>
+<script>
+const slides = [...document.querySelectorAll("#slides > section")];
+const previous = document.querySelector("#previous");
+const next = document.querySelector("#next");
+const counter = document.querySelector("#counter");
+let index = 0;
+function show(target, setHash = true) {
+  index = Math.max(0, Math.min(target, slides.length - 1));
+  slides.forEach((slide, position) => { slide.hidden = position !== index; });
+  counter.value = (index + 1) + " / " + slides.length;
+  previous.disabled = index === 0;
+  next.disabled = index === slides.length - 1;
+  if (setHash) history.replaceState(null, "", "#" + slides[index].id);
+  window.scrollTo(0, 0);
+}
+function restore() {
+  const target = slides.findIndex(slide => "#" + slide.id === location.hash);
+  show(target < 0 ? 0 : target, false);
+}
+previous.addEventListener("click", () => show(index - 1));
+next.addEventListener("click", () => show(index + 1));
+window.addEventListener("hashchange", restore);
+window.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    show(index + (event.key === "ArrowRight" ? 1 : -1));
+  }
+});
+restore();
+</script>
+</body>
+</html>

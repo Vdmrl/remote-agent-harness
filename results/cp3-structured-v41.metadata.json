@@ -1,0 +1,20 @@
+{
+  "seconds": 2469.015,
+  "started_at": "2026-12-03T23:48:44.5570624+00:00",
+  "passed": 109,
+  "repeat": 3,
+  "pair": "structured-v41",
+  "attempts": 117,
+  "concurrency": 2,
+  "harness": "rah-structured",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "total_tokens": 899305.0,
+  "revision": "e8cfed77343d1dc23dc2ed7d620d5b27dbe0fa86",
+  "index": {
+    "setting": "Max",
+    "edition": "v5.0.2",
+    "score": 32,
+    "checked_on": "2026-12-04",
+    "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017"
+  }
+}

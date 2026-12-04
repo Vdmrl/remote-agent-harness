@@ -1,0 +1,92 @@
+{
+  "rah-baseline": {
+    "smoke": {
+      "pass": 9,
+      "attempts": 9,
+      "synthetic": true,
+      "tasks": [
+        "B1.1",
+        "B2.1",
+        "B3.1",
+        "B4.1",
+        "B5.1",
+        "B6.1",
+        "B7.1",
+        "B8.1",
+        "B9.1"
+      ]
+    },
+    "live": {
+      "task": "B5.1",
+      "pass": true,
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "seconds": 24.862,
+      "usage": {
+        "completion_tokens": 253,
+        "prompt_tokens": 1894,
+        "total_tokens": 2147
+      },
+      "synthetic": false
+    }
+  },
+  "rah-structured": {
+    "smoke": {
+      "pass": 9,
+      "attempts": 9,
+      "synthetic": true,
+      "tasks": [
+        "B1.1",
+        "B2.1",
+        "B3.1",
+        "B4.1",
+        "B5.1",
+        "B6.1",
+        "B7.1",
+        "B8.1",
+        "B9.1"
+      ]
+    },
+    "live": {
+      "task": "B5.1",
+      "pass": true,
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "seconds": 26.194,
+      "usage": {
+        "completion_tokens": 406,
+        "prompt_tokens": 3328,
+        "total_tokens": 3734
+      },
+      "synthetic": false
+    }
+  },
+  "langgraph-react": {
+    "smoke": {
+      "pass": 9,
+      "attempts": 9,
+      "synthetic": true,
+      "tasks": [
+        "B1.1",
+        "B2.1",
+        "B3.1",
+        "B4.1",
+        "B5.1",
+        "B6.1",
+        "B7.1",
+        "B8.1",
+        "B9.1"
+      ]
+    },
+    "live": {
+      "task": "B5.1",
+      "pass": true,
+      "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "seconds": 23.625,
+      "usage": {
+        "completion_tokens": 277,
+        "prompt_tokens": 1989,
+        "total_tokens": 2266
+      },
+      "synthetic": false
+    }
+  }
+}

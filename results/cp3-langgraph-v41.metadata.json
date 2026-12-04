@@ -1,0 +1,20 @@
+{
+  "seconds": 2179.764,
+  "started_at": "2026-12-04T00:29:53.7418851+00:00",
+  "passed": 111,
+  "repeat": 3,
+  "pair": "langgraph-v41",
+  "attempts": 117,
+  "concurrency": 2,
+  "harness": "langgraph-react",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "total_tokens": 605805.0,
+  "revision": "e8cfed77343d1dc23dc2ed7d620d5b27dbe0fa86",
+  "index": {
+    "setting": "Max",
+    "edition": "v5.0.2",
+    "score": 32,
+    "checked_on": "2026-12-04",
+    "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017"
+  }
+}

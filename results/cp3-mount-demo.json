@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "id": 1,
+      "type": "started"
+    },
+    {
+      "id": 2,
+      "type": "model",
+      "synthetic": true
+    },
+    {
+      "id": 3,
+      "type": "tool",
+      "tool": "exec",
+      "exit_code": 0
+    },
+    {
+      "id": 4,
+      "type": "model",
+      "synthetic": true
+    },
+    {
+      "id": 5,
+      "type": "result",
+      "outcome": "completed"
+    }
+  ],
+  "result": "completed",
+  "file": "150",
+  "release_confirmed": true,
+  "trace_readable_after_release": true
+}

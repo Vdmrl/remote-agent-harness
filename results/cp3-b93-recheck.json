@@ -1,0 +1,11 @@
+[
+  {
+    "pair": "baseline-v41",
+    "task": "B9.3",
+    "repeat": 3,
+    "original_pass": false,
+    "original_reason": "checker rejected artifacts: SyntaxError",
+    "rechecked_pass": true,
+    "rechecked_reason": "ok"
+  }
+]

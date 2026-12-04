@@ -15,9 +15,12 @@ jobs:
           sudo install -d -m 0755 "$MOUNT_ROOT"
           sudo mount --bind "$MOUNT_ROOT" "$MOUNT_ROOT"
           sudo mount --make-rshared "$MOUNT_ROOT"
+      - name: Generate the temporary database password
+        run: printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: docker compose up --build -d --wait
+      - run: docker compose exec -T postgres pg_isready -U rah -d rah
       - run: make test-ci
-      - name: Tear down the mount test stack
+      - name: Tear down the test stack
         if: always()
         run: docker compose down -v --remove-orphans
     env:

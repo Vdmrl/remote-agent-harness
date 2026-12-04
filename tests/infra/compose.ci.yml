@@ -9,10 +9,10 @@ services:
     networks:
       egress-uplink:
         aliases: [fixture.rah.test]
-        ipv4_address: 192.0.0.9
+        ipv4_address: ${RAH_CI_FIXTURE_IP:-192.0.0.9}
 networks:
   egress-uplink:
     internal: true
     ipam:
       config:
-        - subnet: 192.0.0.0/28
+        - subnet: ${RAH_CI_FIXTURE_SUBNET:-192.0.0.0/28}

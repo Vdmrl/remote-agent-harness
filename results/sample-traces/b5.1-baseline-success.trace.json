@@ -1,0 +1,136 @@
+{
+  "version": "0",
+  "events": [
+    {
+      "version": "0",
+      "id": 1,
+      "type": "started",
+      "data": {
+        "request_id": "baf-4af780c7aea745ab97cb2d8125a5f28c"
+      }
+    },
+    {
+      "version": "0",
+      "id": 2,
+      "type": "model",
+      "data": {
+        "step": 0,
+        "harness": "rah-baseline",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 3,
+      "type": "tool",
+      "data": {
+        "step": 0,
+        "tool": "list",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 4,
+      "type": "model",
+      "data": {
+        "step": 1,
+        "harness": "rah-baseline",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 5,
+      "type": "tool",
+      "data": {
+        "step": 1,
+        "tool": "read",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 6,
+      "type": "model",
+      "data": {
+        "step": 2,
+        "harness": "rah-baseline",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 7,
+      "type": "tool",
+      "data": {
+        "step": 2,
+        "tool": "exec",
+        "error_type": null,
+        "exit_code": 0
+      }
+    },
+    {
+      "version": "0",
+      "id": 8,
+      "type": "model",
+      "data": {
+        "step": 3,
+        "harness": "rah-baseline",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 9,
+      "type": "tool",
+      "data": {
+        "step": 3,
+        "tool": "write",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 10,
+      "type": "model",
+      "data": {
+        "step": 4,
+        "harness": "rah-baseline",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 11,
+      "type": "result",
+      "data": {
+        "request_id": "baf-4af780c7aea745ab97cb2d8125a5f28c",
+        "outcome": "completed",
+        "error_type": null,
+        "error_code": null,
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "usage": {
+          "completion_tokens": 249,
+          "prompt_tokens": 1894,
+          "total_tokens": 2143
+        },
+        "seconds": 12.234
+      }
+    }
+  ]
+}

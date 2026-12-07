@@ -146,6 +146,12 @@ Product of pooled atomic pass rates assumes independent steps. Agreement means w
 
 ### Trace failure analysis
 
+The [sample traces](../results/sample-traces/) contain sanitized events from three live DeepSeek V4.1 Flash attempts:
+
+- [B5.1, baseline success](../results/sample-traces/b5.1-baseline-success.trace.json) shows model and tool events followed by a completed result with recorded token usage.
+- [B1.2, baseline early failure](../results/sample-traces/b1.2-baseline-early-fail.trace.json) ended with `provider_decision_invalid` before the first valid model decision.
+- [B3.4, structured verification and repair failure](../results/sample-traces/b3.4-structured-verify-repair-fail.trace.json) shows `verify` and `repair` events before a terminal provider error. The artifact passed its checker.
+
 - `baseline-v41`: `provider_decision_invalid` × 2, `provider_transport` × 2, `checker` × 2.
 - `structured-v41`: `provider_decision_invalid` × 6, `provider_response_json` × 2.
 - `langgraph-v41`: `provider_transport` × 3, `provider_decision_invalid` × 2, `checker` × 1.

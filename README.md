@@ -2,6 +2,8 @@
 
 [Checkpoint 3 report](docs/report.md) · [ADRs](docs/adr/) · [BAF catalogue](docs/baf.md) · [Harness guide](docs/harness.md) · [Raw results](results/) · [Checkpoint 2 presentation](docs/presentation-cp2.html)
 
+[Sample traces](results/sample-traces/) · [B5.1 success](results/sample-traces/b5.1-baseline-success.trace.json) · [B1.2 early failure](results/sample-traces/b1.2-baseline-early-fail.trace.json) · [B3.4 verification and repair failure](results/sample-traces/b3.4-structured-verify-repair-fail.trace.json)
+
 A Python agent harness for remote tool execution in disposable Docker sandboxes. It includes browser and CLI clients, versioned protocols, session traces and reproducible evaluations. The harness owns model messages, tool decisions, observations and terminal results.
 
 `client → gateway → harness → llm-proxy → model` and `harness → sandbox-manager → Docker sandbox`.
@@ -14,9 +16,20 @@ On Linux, install Docker Engine with Compose v2, Python 3.12+ and uv 0.11.13.
 ```bash
 cp .env.example .env
 # Set distinct random RAH_TOKEN, CLIENT_TOKENS and POSTGRES_PASSWORD values in .env.
+set -a; . ./.env; set +a
+```
+
+On a native Linux Docker host, prepare `MOUNT_ROOT` as a shared bind mount before starting Compose. Skip this step on Docker Desktop with the WSL2 backend.
+
+```bash
+sudo install -d -m 0755 "$MOUNT_ROOT"
+sudo mount --bind "$MOUNT_ROOT" "$MOUNT_ROOT"
+sudo mount --make-rshared "$MOUNT_ROOT"
+```
+
+```bash
 docker compose up --build -d --wait
 uv sync --locked
-set -a; . ./.env; set +a
 export RAH_CLIENT_TOKEN="${CLIENT_TOKENS%%,*}"
 uv run rah connect
 uv run rah ui

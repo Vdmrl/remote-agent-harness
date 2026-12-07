@@ -1,0 +1,222 @@
+{
+  "version": "0",
+  "events": [
+    {
+      "version": "0",
+      "id": 1,
+      "type": "started",
+      "data": {
+        "request_id": "baf-51d5c1ef47764ebf8952aebb72e0d4f2"
+      }
+    },
+    {
+      "version": "0",
+      "id": 2,
+      "type": "model",
+      "data": {
+        "step": 0,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 3,
+      "type": "tool",
+      "data": {
+        "step": 0,
+        "tool": "list",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 4,
+      "type": "model",
+      "data": {
+        "step": 1,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 5,
+      "type": "tool",
+      "data": {
+        "step": 1,
+        "tool": "read",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 6,
+      "type": "model",
+      "data": {
+        "step": 2,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 7,
+      "type": "tool",
+      "data": {
+        "step": 2,
+        "tool": "write",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 8,
+      "type": "model",
+      "data": {
+        "step": 3,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 9,
+      "type": "tool",
+      "data": {
+        "step": 3,
+        "tool": "read",
+        "error_type": null,
+        "exit_code": null
+      }
+    },
+    {
+      "version": "0",
+      "id": 10,
+      "type": "model",
+      "data": {
+        "step": 4,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 11,
+      "type": "tool",
+      "data": {
+        "step": 4,
+        "tool": "exec",
+        "error_type": null,
+        "exit_code": 0
+      }
+    },
+    {
+      "version": "0",
+      "id": 12,
+      "type": "model",
+      "data": {
+        "step": 5,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 13,
+      "type": "tool",
+      "data": {
+        "step": 5,
+        "tool": "exec",
+        "error_type": null,
+        "exit_code": 0
+      }
+    },
+    {
+      "version": "0",
+      "id": 14,
+      "type": "model",
+      "data": {
+        "step": 6,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 15,
+      "type": "verify",
+      "data": {
+        "step": 6
+      }
+    },
+    {
+      "version": "0",
+      "id": 16,
+      "type": "model",
+      "data": {
+        "step": 7,
+        "harness": "rah-structured",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "synthetic": false
+      }
+    },
+    {
+      "version": "0",
+      "id": 17,
+      "type": "tool",
+      "data": {
+        "step": 7,
+        "tool": "exec",
+        "error_type": "command",
+        "exit_code": 1
+      }
+    },
+    {
+      "version": "0",
+      "id": 18,
+      "type": "repair",
+      "data": {
+        "step": 7,
+        "attempt": 1
+      }
+    },
+    {
+      "version": "0",
+      "id": 19,
+      "type": "result",
+      "data": {
+        "request_id": "baf-51d5c1ef47764ebf8952aebb72e0d4f2",
+        "outcome": "failed",
+        "error_type": "model",
+        "error_code": "provider_decision_invalid",
+        "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "provider": "http",
+        "usage": {
+          "completion_tokens": 4819,
+          "prompt_tokens": 4652,
+          "total_tokens": 9471
+        },
+        "seconds": 242.77
+      }
+    }
+  ]
+}

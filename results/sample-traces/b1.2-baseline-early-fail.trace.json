@@ -1,0 +1,28 @@
+{
+  "version": "0",
+  "events": [
+    {
+      "version": "0",
+      "id": 1,
+      "type": "started",
+      "data": {
+        "request_id": "baf-dff150f137fa4e129c2390f1b502bfeb"
+      }
+    },
+    {
+      "version": "0",
+      "id": 2,
+      "type": "result",
+      "data": {
+        "request_id": "baf-dff150f137fa4e129c2390f1b502bfeb",
+        "outcome": "failed",
+        "error_type": "model",
+        "error_code": "provider_decision_invalid",
+        "model": null,
+        "provider": null,
+        "usage": {},
+        "seconds": 4.517
+      }
+    }
+  ]
+}

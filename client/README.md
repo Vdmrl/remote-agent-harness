@@ -11,7 +11,7 @@ uv run rah ui --host 127.0.0.1 --port 8765 --no-browser
 ```
 
 1. Enter the server URL and client token, then select **Connect**.
-2. With the server's `mount` profile enabled, use **Browse…** or type a local directory. Select `ro` or `rw`, then **Mount**. The tunnel indicator shows the active mode.
+2. With the Compose stack running and its SSH port reachable from the client, use **Browse…** or type a local directory. Select `ro` or `rw`, then **Mount**. The tunnel indicator shows the active mode.
 3. Send a message. The conversation shows the agent's final reply. The live event pane shows the run, tool arguments, exit code and expandable output. **Cancel** ends the run. **Reconnect** resumes after the last event ID.
 4. **Unmount** releases the workspace. **Disconnect** or closing the tab releases the session and tunnel.
 

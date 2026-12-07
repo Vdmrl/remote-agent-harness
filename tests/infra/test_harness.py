@@ -1,5 +1,7 @@
 import json
 import asyncio
+from copy import deepcopy
+from hashlib import sha256
 import threading
 import time
 
@@ -8,6 +10,53 @@ from fastapi.testclient import TestClient
 from fastapi import HTTPException
 from rah import harness, llm_proxy
 from rah.protocol import decision
+
+
+def test_release_reads_persisted_history_without_retaining_ram(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(harness, "sessions", {})
+    monkeypatch.setattr(harness, "provisions", {})
+    monkeypatch.setattr(harness.db, "enabled", lambda: True)
+    monkeypatch.setattr(harness.db, "reserve_session", lambda sid, *args: (sid, args[-1]))
+    monkeypatch.setattr(harness.db, "save_state", lambda session, _: stored.update(
+        {session["sid"]: deepcopy({k: v for k, v in session.items() if k != "provision_lock"})}
+    ))
+    monkeypatch.setattr(harness.db, "load_session", stored.get)
+    monkeypatch.setattr(harness.db, "save_event", lambda *args: None)
+    monkeypatch.setattr(harness, "remote", lambda *args: {"version": "0", "state": "released"})
+
+    sid = harness.provision({"files": {}, "request_id": "create"}, "alice")["session_id"]
+    session = harness.sessions[sid]
+    body = {"request_id": "op", "prompt": "hello"}
+    fingerprint = sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+    op = {"request_id": "op", "state": "running", "fingerprint": fingerprint}
+    session["operations"]["op"] = op
+    harness.finish(session, op, {"outcome": "completed", "text": "done"})
+    assert harness.release(sid, "alice")["state"] == "released"
+    assert not harness.sessions and not harness.provisions
+    assert stored[sid]["released"]
+    assert harness.trace(sid, "alice")["events"] == session["events"]
+    assert harness.result(sid, "alice")["text"] == "done"
+    assert harness.run(sid, body, "alice")["state"] == "finished"
+    with pytest.raises(HTTPException, match="unknown session"):
+        harness.trace(sid, "bob")
+
+
+def test_closed_session_fifo_bounds_both_memory_registries(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(harness, "sessions", {})
+    monkeypatch.setattr(harness, "provisions", {})
+    monkeypatch.setattr(harness, "remote", lambda *args: {})
+    monkeypatch.setattr(harness, "CLOSED_SESSION_LIMIT", 1)
+
+    first = harness.provision({"files": {}, "request_id": "first"}, "alice")["session_id"]
+    second = harness.provision({"files": {}, "request_id": "second"}, "alice")["session_id"]
+    active = harness.provision({"files": {}, "request_id": "active"}, "alice")["session_id"]
+    harness.release(second, "alice")
+    assert harness.provision({"files": {}, "request_id": "second"}, "alice")["session_id"] == second
+    harness.release(first, "alice")
+    assert set(harness.sessions) == {first, active}
+    assert harness.provisions == {("alice", "first"): first, ("alice", "active"): active}
 
 
 def test_loop_events_idempotency_and_owner(monkeypatch):

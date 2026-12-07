@@ -24,6 +24,7 @@ lock = threading.RLock()
 SANDBOX = os.environ.get("SANDBOX_URL", "http://sandbox-manager:8000")
 LLM = os.environ.get("LLM_URL", "http://llm-proxy:8000")
 EPOCH = uuid.uuid4().hex
+CLOSED_SESSION_LIMIT = 128
 
 
 @app.on_event("startup")
@@ -54,9 +55,9 @@ def owned(sid, owner):
         raise HTTPException(404, "unknown session")
     with lock:
         s = sessions.get(sid)
-        if s is None and db.enabled():
-            s = db.load_session(sid)
-    if not s or not owner or s["owner"] != owner:
+    if s is None and db.enabled():
+        s = db.load_session(sid)
+    if not s or s["owner"] != owner:
         raise HTTPException(404, "unknown session")
     return s
 
@@ -137,7 +138,12 @@ def provision(body: dict, x_owner: str = Header(default="")):
                     return {"version": "0", "session_id": prior, "harness": harness}
             elif sum(not session["released"] for session in sessions.values()) >= 128:
                 raise HTTPException(429, "active session capacity reached; release a session before provisioning")
-            sessions[sid] = {"sid": sid, "owner": x_owner, "harness": harness, "fingerprint": fingerprint, "events": [], "operations": {}, "result": None, "cancelled": False, "released": False, "provisioned": False, "provision_lock": threading.Lock()}
+            sessions[sid] = {
+                "sid": sid, "owner": x_owner, "harness": harness, "fingerprint": fingerprint,
+                "events": [], "operations": {}, "result": None, "cancelled": False,
+                "released": False, "provisioned": False, "provision_lock": threading.Lock(),
+                "provision_key": key if rid else None,
+            }
             if rid:
                 provisions[key] = sid
         s = sessions[sid]
@@ -161,7 +167,7 @@ def provision(body: dict, x_owner: str = Header(default="")):
 def attach(sid: str, body: dict, x_owner: str = Header(default="")):
     validate_payload("client-server", "attach", body)
     s = owned(sid, x_owner)
-    if not s.get("mount") or s["released"] or s["cancelled"]:
+    if not s.get("mount") or s["released"] or s["cancelled"] or s.get("closing"):
         raise HTTPException(409, "mount session unavailable")
     result = remote(SANDBOX + f"/v0/sessions/{sid}/attach", "POST", body)
     s["mount_attached"] = True
@@ -313,7 +319,7 @@ def run(sid: str, body: dict, x_owner: str = Header(default="")):
             if op["fingerprint"] != fingerprint:
                 raise HTTPException(409, "request_id conflict")
             return {k: v for k, v in op.items() if k != "fingerprint"}
-        if s["released"] or s["cancelled"] or any(o["state"] == "running" for o in s["operations"].values()):
+        if s["released"] or s["cancelled"] or s.get("closing") or any(o["state"] == "running" for o in s["operations"].values()):
             raise HTTPException(409, "session released, cancelled or busy")
         if s.get("mount") and not s["mount_attached"]:
             raise HTTPException(409, "workspace mount is not attached")
@@ -384,6 +390,27 @@ def collect(sid: str, body: dict, x_owner: str = Header(default="")):
     return remote(SANDBOX + f"/v0/sessions/{sid}/collect", "POST", body)
 
 
+def retire(sid, s):
+    """Persist closure and prune the registries. Called with the registry lock held."""
+    persistent = db.enabled()
+    if persistent:
+        db.save_state({**s, "released": True}, "released")
+    s["released"] = True
+    s.pop("event_details", None)
+    if sessions.get(sid) is not s:
+        return
+    if persistent:
+        expired = [sid]
+    else:
+        # Refresh the insertion order by closure time. Active sessions are never pruned.
+        sessions[sid] = sessions.pop(sid)
+        closed = [key for key, entry in sessions.items() if entry["released"]]
+        expired = closed[:max(0, len(closed) - CLOSED_SESSION_LIMIT)]
+    for key in expired:
+        retired = sessions.pop(key)
+        provisions.pop(retired.get("provision_key"), None)
+
+
 @app.post("/v0/sessions/{sid}/cancel")
 def cancel(sid: str, x_owner: str = Header(default="")):
     s = owned(sid, x_owner)
@@ -398,30 +425,33 @@ def cancel(sid: str, x_owner: str = Header(default="")):
             finish(s, op, {"outcome": "failed", "error": {"type": "sandbox", "message": "cancellation removal failed; container status unknown"}, "usage": {}}, force=True)
         raise
     with lock:
-        if s.get("mount"):
-            s["released"] = True
         message = "workspace detached" if s.get("mount") else "sandbox removed; tmpfs artifacts lost"
         for op in s["operations"].values():
             finish(s, op, {"outcome": "cancelled", "error": {"type": "cancelled", "message": message}, "usage": {}})
-        if db.enabled() and s["released"]:
-            db.save_state(s, "released")
+        if s.get("mount"):
+            retire(sid, s)
     return result
 
 
 @app.post("/v0/sessions/{sid}/release")
 def release(sid: str, x_owner: str = Header(default="")):
     s = owned(sid, x_owner)
-    if db.enabled() and s["released"]:
-        return {"version": "0", "state": "released"}
-    if any(op["state"] == "running" for op in s["operations"].values()):
-        cancel(sid, x_owner)
-    result = remote(SANDBOX + f"/v0/sessions/{sid}/release", "POST", {})
     with lock:
-        s["released"] = True
-        s.pop("event_details", None)
-        if db.enabled():
-            db.save_state(s, "released")
-    return result
+        if db.enabled() and s["released"]:
+            return {"version": "0", "state": "released"}
+        s["closing"] = s.get("closing", 0) + 1
+        running = any(op["state"] == "running" for op in s["operations"].values())
+    try:
+        if running:
+            cancel(sid, x_owner)
+        response = remote(SANDBOX + f"/v0/sessions/{sid}/release", "POST", {})
+        with lock:
+            if not s["released"]:
+                retire(sid, s)
+        return response
+    finally:
+        with lock:
+            s["closing"] -= 1
 
 
 @app.post("/v0/sessions/{sid}/mount-lost")
@@ -432,11 +462,10 @@ def mount_lost(sid: str, x_owner: str = Header(default="")):
     with lock:
         s = sessions.get(sid)
         if s and s.get("mount") and not s["cancelled"]:
-            s["mount_lost"] = s["released"] = True
+            s["mount_lost"] = True
             for op in s["operations"].values():
                 finish(s, op, {"outcome": "failed", "error": {
                     "type": "sandbox", "message": "workspace tunnel disconnected",
                 }, "usage": {}})
-            if db.enabled():
-                db.save_state(s, "released")
+            retire(sid, s)
     return {"version": "0", "state": "released"}

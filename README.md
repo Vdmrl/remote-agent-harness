@@ -1,6 +1,6 @@
 # Remote Agent Harness
 
-[Checkpoint 3 report](docs/report.md) · [Checkpoint 3 presentation](docs/presentation-cp3.html) · [ADRs](docs/adr/) · [BAF catalogue](docs/baf.md) · [Harness guide](docs/harness.md) · [Raw results](results/) · [Checkpoint 2 presentation](docs/presentation-cp2.html)
+[Checkpoint 3 report](docs/report.md) · [ADRs](docs/adr/) · [BAF catalogue](docs/baf.md) · [Harness guide](docs/harness.md) · [Raw results](results/) · [Checkpoint 2 presentation](docs/presentation-cp2.html)
 
 A Python agent harness for remote tool execution in disposable Docker sandboxes. It includes browser and CLI clients, versioned protocols, session traces and reproducible evaluations. The harness owns model messages, tool decisions, observations and terminal results.
 

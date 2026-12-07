@@ -10,3 +10,5 @@ dist/
 *.egg-info/
 _bmad/
 _bmad-output/
+.idea/
+/demo-mount/

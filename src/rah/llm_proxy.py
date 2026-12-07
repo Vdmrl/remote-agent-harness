@@ -2,8 +2,10 @@ import json
 import logging
 import os
 import time
+
 import httpx
 from fastapi import HTTPException
+
 from rah.common import MAX_BODY, app_for, error
 from rah.protocol import DECISION_SCHEMA, decision
 

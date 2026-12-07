@@ -1,19 +1,24 @@
-import json
 import os
+from contextlib import asynccontextmanager
+
 import httpx
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+
 from rah import db
 from rah.common import app_for, headers, remote, validate_payload
 
-app = app_for("gateway")
 HARNESS = os.environ.get("HARNESS_URL", "http://harness:8000")
 
 
-@app.on_event("startup")
-def prepare_database():
+@asynccontextmanager
+async def lifespan(_app):
     if db.enabled():
         db.initialize()
+    yield
+
+
+app = app_for("gateway", lifespan=lifespan)
 
 
 def account_credentials(body):

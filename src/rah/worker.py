@@ -2,12 +2,12 @@
 import base64
 import json
 import os
-from pathlib import Path, PurePosixPath
-import stat
 import selectors
 import signal
+import stat
 import subprocess
 import sys
+from pathlib import Path, PurePosixPath
 
 ROOT = Path("/work")
 FILE_LIMIT = 64 * 1024

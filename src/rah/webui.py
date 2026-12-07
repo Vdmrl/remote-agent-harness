@@ -1,15 +1,15 @@
 """Loopback-only browser client. The local process owns the reverse SSH tunnel."""
 
 import asyncio
-from contextlib import asynccontextmanager, suppress
-from hmac import compare_digest
 import ipaddress
 import os
-from pathlib import Path
 import secrets
 import threading
 import time
 import webbrowser
+from contextlib import asynccontextmanager, suppress
+from hmac import compare_digest
+from pathlib import Path
 from typing import Literal
 
 import asyncssh
@@ -21,7 +21,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from rah.client import Client
-
 
 STATIC = Path(__file__).with_name("webui_static")
 
@@ -334,15 +333,17 @@ def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
 
         async def stream():
             try:
-                async with httpx.AsyncClient(base_url=client.http.base_url, headers=client.http.headers,
-                                             timeout=45) as upstream:
-                    async with upstream.stream(
+                async with (
+                    httpx.AsyncClient(base_url=client.http.base_url, headers=client.http.headers,
+                                      timeout=45) as upstream,
+                    upstream.stream(
                         "GET", f"/v0/sessions/{sid}/events",
                         params={"after": cursor, "details": "true"}, headers={"Last-Event-ID": str(cursor)},
-                    ) as response:
-                        response.raise_for_status()
-                        async for chunk in response.aiter_bytes():
-                            yield chunk
+                    ) as response,
+                ):
+                    response.raise_for_status()
+                    async for chunk in response.aiter_bytes():
+                        yield chunk
             except httpx.HTTPError:
                 yield b'event: error\ndata: {"error":"Event stream interrupted."}\n\n'
 

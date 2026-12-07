@@ -8,14 +8,22 @@ import os
 import re
 import tarfile
 import threading
+from contextlib import asynccontextmanager
 
 import docker
 from docker.types import Mount
 from fastapi import HTTPException
 
-from rah.common import MAX_BYTES, MAX_FILES, MAX_OUTPUT, app_for, path_ok, remote, validate_payload
+from rah.common import (
+    MAX_BYTES,
+    MAX_FILES,
+    MAX_OUTPUT,
+    app_for,
+    path_ok,
+    remote,
+    validate_payload,
+)
 
-app = app_for("sandbox-manager")
 sessions = {}
 lock = threading.RLock()
 harness_epoch = None
@@ -33,9 +41,6 @@ def ready():
     client = engine()
     client.ping()
     client.images.get(os.environ.get("SANDBOX_IMAGE", "remote-agent-harness-sandbox:0.1.0"))
-
-
-app.state.health = ready
 
 
 def create_container(sid, mount_mode=None, network_profile="none"):
@@ -130,7 +135,6 @@ def destroy(s, release_mount=True):
         s["removed"] = True
 
 
-@app.on_event("startup")
 def reap():
     labels = ["rah.sandbox=true", f"rah.instance={instance_id()}"]
     for container in engine().containers.list(all=True, filters={"label": labels}):
@@ -141,6 +145,20 @@ def reap():
         sid = container.name.removeprefix("rah-")
         if re.fullmatch(r"[a-f0-9]{32}", sid):
             mount_request(sid, "/release", {})
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    reap()
+    try:
+        yield
+    finally:
+        for value in list(sessions.values()):
+            destroy(value)
+
+
+app = app_for("sandbox-manager", lifespan=lifespan)
+app.state.health = ready
 
 
 @app.post("/v0/reset")
@@ -157,12 +175,6 @@ def reset(body: dict):
         with lock:
             sessions.pop(sid, None)
     return {"version": "0", "state": "ready"}
-
-
-@app.on_event("shutdown")
-def cleanup():
-    for value in list(sessions.values()):
-        destroy(value)
 
 
 @app.post("/v0/sessions")
@@ -242,8 +254,10 @@ def attach(sid: str, body: dict):
             try:
                 s["container"] = create_container(sid, s["mode"], s["network_profile"])
                 code, output = s["container"].exec_run(
-                    ["python", "-c", "print(any(l.split()[4] == '/work' and ' - fuse.sshfs ' in l "
-                     "for l in open('/proc/self/mountinfo')))"], user="10001:10001",
+                    ["python", "-c", (
+                        "print(any(l.split()[4] == '/work' and ' - fuse.sshfs ' in l "
+                        "for l in open('/proc/self/mountinfo')))"
+                    )], user="10001:10001",
                 )
                 if code or output.strip() != b"True":
                     raise RuntimeError("worker cannot see SSHFS through the propagated bind")

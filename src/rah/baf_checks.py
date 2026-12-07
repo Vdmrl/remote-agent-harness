@@ -3,13 +3,12 @@ import ast
 import base64
 import json
 import os
-from pathlib import Path
 import subprocess
 import uuid
+from pathlib import Path
 
-from jsonschema import validate
 import yaml
-
+from jsonschema import validate
 
 CHECK_PROGRAM = """
 import base64, json, pathlib, signal, sys

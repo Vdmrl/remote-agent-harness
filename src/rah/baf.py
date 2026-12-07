@@ -3,12 +3,13 @@ import argparse
 import base64
 import json
 import os
-from pathlib import Path
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 import yaml
+
 from rah.agent_variants import HARNESS_NAMES
 from rah.baf_checks import check
 from rah.client import Client, seed

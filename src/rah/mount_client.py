@@ -1,12 +1,12 @@
 """Client-side SFTP jail and outbound SSH tunnel for a mounted workspace."""
 
 import asyncio
-from contextlib import asynccontextmanager
-from hmac import compare_digest
 import ntpath
 import os
-from pathlib import Path, PureWindowsPath
 import stat
+from contextlib import asynccontextmanager
+from hmac import compare_digest
+from pathlib import Path, PureWindowsPath
 
 import asyncssh
 from asyncssh.constants import FXF_APPEND, FXF_CREAT, FXF_EXCL, FXF_TRUNC, FXF_WRITE
@@ -138,19 +138,21 @@ async def tunnel(host, ticket, root, mode):
         raise ValueError("mount requires a local directory")
     local_key = asyncssh.generate_private_key("ssh-ed25519")
     manager_key = asyncssh.import_public_key(ticket["host_key"])
-    async with asyncssh.listen(
-        "127.0.0.1", 0, server_factory=lambda: WorkspaceLogin(ticket["token"]),
-        server_host_keys=[local_key], sftp_factory=lambda channel: WorkspaceSFTP(channel, root, mode),
-        sftp_version=3, config=None, login_timeout=10,
-    ) as sftp:
-        async with asyncssh.connect(
+    async with (
+        asyncssh.listen(
+            "127.0.0.1", 0, server_factory=lambda: WorkspaceLogin(ticket["token"]),
+            server_host_keys=[local_key], sftp_factory=lambda channel: WorkspaceSFTP(channel, root, mode),
+            sftp_version=3, config=None, login_timeout=10,
+        ) as sftp,
+        asyncssh.connect(
             host, ticket["port"], username=ticket["session_id"], password=ticket["token"],
             known_hosts=([manager_key], [], []), client_keys=[], agent_path=None,
             config=None, connect_timeout=10, keepalive_interval=3, keepalive_count_max=2,
-        ) as conn:
-            listener = await conn.forward_remote_port("127.0.0.1", 0, "127.0.0.1", sftp.get_port())
-            try:
-                yield conn, local_key.export_public_key().decode("ascii").strip()
-            finally:
-                listener.close()
-                await asyncio.wait_for(listener.wait_closed(), timeout=5)
+        ) as conn,
+    ):
+        listener = await conn.forward_remote_port("127.0.0.1", 0, "127.0.0.1", sftp.get_port())
+        try:
+            yield conn, local_key.export_public_key().decode("ascii").strip()
+        finally:
+            listener.close()
+            await asyncio.wait_for(listener.wait_closed(), timeout=5)

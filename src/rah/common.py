@@ -3,13 +3,12 @@ import hashlib
 import json
 import os
 import secrets
-from pathlib import PurePosixPath
-from pathlib import Path
 from functools import lru_cache
+from pathlib import Path, PurePosixPath
 
 import httpx
-from jsonschema import Draft202012Validator, ValidationError
 from fastapi import FastAPI, HTTPException, Request
+from jsonschema import Draft202012Validator, ValidationError
 
 VERSION = "0"
 MAX_FILES = 512
@@ -52,8 +51,8 @@ def validate_payload(name, kind, body):
     Draft202012Validator({**schema, "$ref": f"#/$defs/{kind}"}).validate(body)
 
 
-def app_for(role):
-    app = FastAPI(title=f"remote-agent-harness {role}", version="0.1.0")
+def app_for(role, *, lifespan=None):
+    app = FastAPI(title=f"remote-agent-harness {role}", version="0.1.0", lifespan=lifespan)
     token = os.environ.get("RAH_TOKEN", "")
     if not token:
         raise RuntimeError("RAH_TOKEN must be set")
@@ -70,8 +69,9 @@ def app_for(role):
         static = any(secrets.compare_digest(supplied, x.strip()) for x in allowed if x.strip())
         user = None
         if not public and not static and role == "gateway" and supplied and len(supplied) <= 256:
-            from rah import db
             from starlette.concurrency import run_in_threadpool
+
+            from rah import db
             if db.enabled():
                 user = await run_in_threadpool(db.authenticated_user, supplied)
         if not public and not static and user is None:

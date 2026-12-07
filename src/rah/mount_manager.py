@@ -1,13 +1,14 @@
 """Mount SSHFS in the privileged service's namespace, never in the worker."""
 
 import asyncio
-from dataclasses import dataclass, field
-from hmac import compare_digest
 import os
-from pathlib import Path
 import re
 import secrets
 import tempfile
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from hmac import compare_digest
+from pathlib import Path
 
 import asyncssh
 import httpx
@@ -15,7 +16,6 @@ from fastapi import HTTPException
 
 from rah.common import app_for, headers
 
-app = app_for("mount-manager")
 ROOT = Path("/mounts")
 SSH_PORT = 2222
 HOST_KEY = asyncssh.generate_private_key("ssh-ed25519")
@@ -127,8 +127,8 @@ async def watch_process(sid, entry):
     await cleanup(sid, entry)
 
 
-@app.on_event("startup")
-async def start():
+@asynccontextmanager
+async def lifespan(app):
     # Fail closed on unsupported daemon paths and clean abandoned mount points.
     root_line = next((line for line in Path("/proc/self/mountinfo").read_text().splitlines()
                       if line.split()[4] == str(ROOT)), "")
@@ -141,13 +141,15 @@ async def start():
         "0.0.0.0", SSH_PORT, server_factory=ReverseSSH, server_host_keys=[HOST_KEY],
         config=None, login_timeout=10, keepalive_interval=3, keepalive_count_max=2,
     )
+    try:
+        yield
+    finally:
+        app.state.ssh.close()
+        await asyncio.gather(*(cleanup(sid, entry, notify=False) for sid, entry in list(mounts.items())))
+        await app.state.ssh.wait_closed()
 
 
-@app.on_event("shutdown")
-async def stop():
-    app.state.ssh.close()
-    await asyncio.gather(*(cleanup(sid, entry, notify=False) for sid, entry in list(mounts.items())))
-    await app.state.ssh.wait_closed()
+app = app_for("mount-manager", lifespan=lifespan)
 
 
 @app.post("/v0/mounts/{sid}")

@@ -5,14 +5,13 @@ import asyncio
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import shlex
 import statistics
 import tempfile
+from pathlib import Path
 
 from rah.client import Client
-
 
 MEASURE = """\
 import json

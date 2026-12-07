@@ -1,10 +1,10 @@
 """Summarize complete BAF runs for checkpoint reports."""
 import argparse
-from collections import defaultdict
 import json
-from pathlib import Path
-import statistics
 import math
+import statistics
+from collections import defaultdict
+from pathlib import Path
 
 import yaml
 

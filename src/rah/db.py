@@ -4,12 +4,11 @@ import hashlib
 import hmac
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-
 
 TOKEN_TTL = timedelta(hours=8)
 PASSWORD_ITERATIONS = 600_000
@@ -108,7 +107,7 @@ def login(username, password):
         if not hmac.compare_digest(stored, calculated) or user is None:
             return None
         token = secrets.token_urlsafe(32)
-        expires = datetime.now(timezone.utc) + TOKEN_TTL
+        expires = datetime.now(UTC) + TOKEN_TTL
         conn.execute("INSERT INTO auth_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
                      (token_hash(token), user["id"], expires))
         return {"token": token, "expires_at": expires.isoformat()}

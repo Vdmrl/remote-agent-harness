@@ -6,18 +6,27 @@ import re
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import Header, HTTPException
 from fastapi.responses import StreamingResponse
 from jsonschema import ValidationError
 
 from rah import db
-from rah.agent_variants import BASELINE, HARNESS_NAMES, LANGGRAPH, REPAIR_LIMIT, STEP_LIMIT, STRUCTURED
-from rah.agent_variants import compact, run_langgraph, validate_tool_args
+from rah.agent_variants import (
+    BASELINE,
+    HARNESS_NAMES,
+    LANGGRAPH,
+    REPAIR_LIMIT,
+    STEP_LIMIT,
+    STRUCTURED,
+    compact,
+    run_langgraph,
+    validate_tool_args,
+)
 from rah.common import DIAGNOSTIC_CODES, app_for, remote, validate_payload
 from rah.protocol import SYSTEM, decision
 
-app = app_for("harness")
 sessions = {}
 provisions = {}
 lock = threading.RLock()
@@ -27,7 +36,6 @@ EPOCH = uuid.uuid4().hex
 CLOSED_SESSION_LIMIT = 128
 
 
-@app.on_event("startup")
 def reconcile_sandboxes():
     if db.enabled():
         db.initialize()
@@ -41,6 +49,15 @@ def reconcile_sandboxes():
                     "type": "sandbox", "message": "harness restarted; sandbox no longer available",
                 }, "usage": {}}, force=True)
             db.save_state(s, "released")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    reconcile_sandboxes()
+    yield
+
+
+app = app_for("harness", lifespan=lifespan)
 
 
 @app.get("/v0/connect")
@@ -221,9 +238,10 @@ def agent_loop(sid, s, op, body):
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, dict) else {}
             code = (detail.get("error") or {}).get("code")
-            if structured and code in {"provider_decision_invalid", "provider_response_json"}:
-                if repair("The previous decision could not be parsed. Return exactly one decision object with valid JSON tool arguments."):
-                    return "model"
+            if structured and code in {"provider_decision_invalid", "provider_response_json"} and repair(
+                "The previous decision could not be parsed. Return exactly one decision object with valid JSON tool arguments."
+            ):
+                return "model"
             raise
         if inactive():
             return "stop"

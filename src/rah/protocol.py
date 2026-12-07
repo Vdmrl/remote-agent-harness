@@ -1,5 +1,6 @@
 """Model decisions are data; the Python harness owns all execution."""
 import json
+
 from jsonschema import validate
 
 DECISION_SCHEMA = {

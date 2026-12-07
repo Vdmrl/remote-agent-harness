@@ -1,7 +1,5 @@
 """Forward HTTP and CONNECT to configured DNS names and ports."""
 
-from http.client import HTTPConnection, HTTPException
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import ipaddress
 import os
 import re
@@ -9,8 +7,9 @@ import select
 import socket
 import threading
 import time
+from http.client import HTTPConnection, HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
-
 
 INTERNAL_NAMES = {"gateway", "harness", "llm-proxy", "sandbox-manager", "mount-manager", "egress-proxy"}
 HOP_HEADERS = {"connection", "proxy-connection", "proxy-authorization", "proxy-authenticate",

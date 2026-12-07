@@ -1,7 +1,7 @@
-name: offline-checkpoint
+name: checkpoint-ci
 on: [push, pull_request]
 jobs:
-  offline:
+  ci-ui-infra-and-smoke-baf:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,8 @@ jobs:
         run: printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: docker compose up --build -d --wait
       - run: docker compose exec -T postgres pg_isready -U rah -d rah
-      - run: make test-ci
+      - name: "Run full offline CI: Playwright UI, Docker/Postgres/Mount infra, Smoke BAF (make test-ci)"
+        run: make test-ci
       - name: Tear down the test stack
         if: always()
         run: docker compose down -v --remove-orphans

@@ -22,5 +22,5 @@ bench-mount:
 bench-sandbox:
 	uv run rah-bench-sandbox
 
-report-cp3:
-	uv run --locked python -X utf8 -m rah.baf_report --cp3 $(wildcard results/cp3-baseline-v41.jsonl results/cp3-structured-v41.jsonl results/cp3-langgraph-v41.jsonl results/cp3-best-own-v4.jsonl)
+report-cp3: results/cp3-baseline-v41.jsonl results/cp3-structured-v41.jsonl results/cp3-langgraph-v41.jsonl results/cp3-best-own-v4.jsonl
+	uv run --locked python -X utf8 -m rah.baf_report --cp3 $^

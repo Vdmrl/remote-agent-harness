@@ -7,6 +7,8 @@ A Python agent harness for remote tool execution in disposable Docker sandboxes.
 `client → gateway → harness → llm-proxy → model` and `harness → sandbox-manager → Docker sandbox`.
 Only sandbox-manager sees the Docker socket. Gateway publishes HTTP and mount-manager publishes SSH. PostgreSQL stores accounts, sessions and traces on the internal service network. See [ADRs](docs/adr/README.md) and [contracts](contracts/README.md).
 
+Start at [gateway login](src/rah/gateway.py#L58) for account authentication and [session loading](src/rah/db.py#L202) for persisted history.
+
 On Linux, install Docker Engine with Compose v2, Python 3.12+ and uv 0.11.13.
 
 ```bash

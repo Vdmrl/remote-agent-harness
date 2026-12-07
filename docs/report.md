@@ -85,6 +85,8 @@ took 6.2 times as long as reading one 4 MiB file at the median.
 
 ### Live BAF matrix
 
+The [report generator](../src/rah/baf_report.py#L33) builds this matrix and the composite-task comparison from the published JSONL and sidecar metadata.
+
 | Pair | Pass | Repeat min–max | Median s | Mean tok | Wall min | Total tok |
 |---|---:|---:|---:|---:|---:|---:|
 | [baseline-v41](../results/cp3-baseline-v41.jsonl) | 111/117 (94.9%) | 36/39–38/39 | 25.6 | 4699 | 32.5 | 549,830 |

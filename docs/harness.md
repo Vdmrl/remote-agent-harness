@@ -6,7 +6,7 @@ Select the server default with `HARNESS_IMPL`. A provision request can
 override it with `harness`, and `rah-baf --harness` does so for each
 attempt. The variant is fixed for the session and recorded in the result.
 All variants use the decision and tool adapters in
-[`agent_loop`](../src/rah/harness.py). Each model request goes through
+[`agent_loop`](../src/rah/harness.py#L215). Each model request goes through
 `/v0/decision` on LLM Proxy. Each tool action goes through
 `/v0/sessions/{sid}/exec` on Sandbox Manager. Trace ordering, request
 IDs, token accounting and timeout/cancellation handling are shared.
@@ -17,7 +17,7 @@ IDs, token accounting and timeout/cancellation handling are shared.
 | `rah-structured` | Python loop with head/tail compaction after 6,000 characters for large read and command output, at most two targeted repair hints for invalid arguments or tool errors, and one verification prompt after writes or commands when steps remain. Replay leaves recorded decisions untouched. |
 | `langgraph-react` | LangGraph StateGraph schedules separate model and tool nodes with conditional edges for completion and errors. The model sees each tool observation before choosing its next action and receives an extra instruction to match the requested output format. |
 
-[`agent_variants.py`](../src/rah/agent_variants.py) contains the policies
+[`agent_variants.py`](../src/rah/agent_variants.py#L73) contains the policies
 and graph. LangGraph is pinned to 1.2.25, supports Python 3.12 and is
 licensed under MIT. This integration uses the StateGraph runtime
 with the project's protocol adapters. [Source](https://github.com/langchain-ai/langgraph) ·
@@ -41,4 +41,6 @@ Compose defaults to `mock` for offline runs and replay. For live inference, set 
 
 `LLM_RESPONSE_FORMAT` defaults to `json_schema`. HTTP 400 in that mode triggers one retry with `json_object`. Set `json_object` to request it directly, or `none` to omit the API field. Plain JSON and a response wrapped in a Markdown code fence are accepted, then validated against the same decision protocol. The HTTP provider rejects replay.
 
-The proxy forwards provider usage. The harness sums numeric counters across successful model decisions and includes them in the terminal trace event and the BAF JSONL record. Typed diagnostic codes identify HTTP status, transport, JSON parsing and decision failures without including raw provider errors.
+[`provider_decision`](../src/rah/llm_proxy.py#L45) forwards provider usage. The harness sums numeric counters across successful model decisions and includes them in the terminal trace event and the BAF JSONL record. Typed diagnostic codes identify HTTP status, transport, JSON parsing and decision failures without including raw provider errors.
+
+Follow a run from [decision validation](../src/rah/protocol.py#L26) to [the tool endpoint](../src/rah/sandbox.py#L341) and [Worker dispatch](../src/rah/worker.py#L69). For mounted workspaces, see the [client tunnel](../src/rah/mount_client.py#L157) and [SSHFS attachment](../src/rah/mount_manager.py#L186).

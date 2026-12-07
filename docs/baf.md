@@ -51,7 +51,7 @@ stdin. The smoke selection covers B1.1 through B9.1.
 
 `baf/catalog.yaml` is the preserved course catalog. Checkpoint materializations are in `baf/tasks/B1.1` through `B5.3`, each containing a public prompt, `fixture/`, hidden `expected.json`, standalone `check.py`, and synthetic `replay.json`. `baf/materialize.py` reproduces them. The original imported B1.1 example remains available.
 
-The runner reads only fixture files into provision, sends only the prompt to real inference, waits for the terminal operation, collects before release, then invokes the host-side checker. No expected answer, checker, replay or task metadata is sent to a real provider. The sandbox image contains only tool worker code. All artifacts are untrusted data; checkers do not execute collected Python or shell on the host.
+The [runner](../src/rah/baf.py#L28) reads only fixture files into provision, sends only the prompt to real inference, waits for the terminal operation, collects before release, then invokes the [checker](../src/rah/baf_checks.py#L77). No expected answer, checker, replay or task metadata is sent to a real provider. The sandbox image contains only tool worker code. All artifacts are untrusted data; checkers do not execute collected Python or shell on the host.
 
 | Group | Simple | Medium | Trap |
 |---|---|---|---|

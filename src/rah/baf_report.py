@@ -12,6 +12,7 @@ from rah.baf import tasks
 
 
 def load_pair(path, ids):
+    """Read one live result set and validate its task coverage and pair metadata."""
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     wanted = {(tid, repeat) for tid in ids for repeat in range(1, 4)}
     if len(rows) != len(wanted) or {(r["task"], r["repeat"]) for r in rows} != wanted:
@@ -25,10 +26,12 @@ def load_pair(path, ids):
 
 
 def rate(rows):
+    """Return the fraction of attempts that passed."""
     return statistics.mean(row["pass"] for row in rows)
 
 
 def comparison(paths):
+    """Print the checkpoint matrix and the basis comparison for composite tasks."""
     specs = {spec["id"]: spec for spec, _ in tasks("baf")}
     pairs = [load_pair(path, specs) for path in paths]
     labels = [meta["pair"] for meta, _ in pairs]
@@ -71,6 +74,7 @@ def comparison(paths):
 
 
 def main():
+    """Generate a single-run summary or the live checkpoint comparison."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", nargs="+", type=Path)
     parser.add_argument("--cp3", action="store_true")

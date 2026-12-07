@@ -8,7 +8,9 @@ from pathlib import Path, PurePosixPath
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from jsonschema import Draft202012Validator, ValidationError
+from starlette.concurrency import run_in_threadpool
 
 VERSION = "0"
 MAX_FILES = 512
@@ -23,6 +25,7 @@ DIAGNOSTIC_CODES = frozenset({
 
 
 def error(kind, message, code=None):
+    """Build the versioned error envelope used across services."""
     result = {"version": VERSION, "error": {"type": kind, "message": message}}
     if isinstance(code, str) and code in DIAGNOSTIC_CODES:
         result["error"]["code"] = code
@@ -30,6 +33,7 @@ def error(kind, message, code=None):
 
 
 def path_ok(value):
+    """Validate a workspace-relative POSIX path before passing it across a service boundary."""
     if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
         raise ValueError("path must be relative POSIX path")
     path = PurePosixPath(value)
@@ -40,6 +44,7 @@ def path_ok(value):
 
 @lru_cache
 def wire_schema(name):
+    """Load and cache a versioned schema from the package or repository."""
     root = Path(__file__).with_name("schemas")
     if not root.exists():
         root = Path(__file__).resolve().parents[2] / "contracts"
@@ -47,11 +52,13 @@ def wire_schema(name):
 
 
 def validate_payload(name, kind, body):
+    """Validate a request against its operation definition in a wire schema."""
     schema = wire_schema(name)
     Draft202012Validator({**schema, "$ref": f"#/$defs/{kind}"}).validate(body)
 
 
 def app_for(role, *, lifespan=None):
+    """Build a service app with shared authentication, request limits, and error responses."""
     app = FastAPI(title=f"remote-agent-harness {role}", version="0.1.0", lifespan=lifespan)
     token = os.environ.get("RAH_TOKEN", "")
     if not token:
@@ -59,6 +66,7 @@ def app_for(role, *, lifespan=None):
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
+        """Authenticate the caller and enforce the wire version and request size."""
         if request.url.path == "/health":
             return await call_next(request)
         supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
@@ -69,22 +77,18 @@ def app_for(role, *, lifespan=None):
         static = any(secrets.compare_digest(supplied, x.strip()) for x in allowed if x.strip())
         user = None
         if not public and not static and role == "gateway" and supplied and len(supplied) <= 256:
-            from starlette.concurrency import run_in_threadpool
-
             from rah import db
+
             if db.enabled():
                 user = await run_in_threadpool(db.authenticated_user, supplied)
         if not public and not static and user is None:
-            from fastapi.responses import JSONResponse
             return JSONResponse(error("auth", "unauthorized"), status_code=401)
         if request.headers.get("x-schema-version") != VERSION:
-            from fastapi.responses import JSONResponse
             return JSONResponse(error("version", "X-Schema-Version must be 0"), status_code=400)
         body = bytearray()
         async for chunk in request.stream():
             body.extend(chunk)
             if len(body) > MAX_BODY:
-                from fastapi.responses import JSONResponse
                 return JSONResponse(error("validation", "request too large"), status_code=413)
         request._body = bytes(body)
         request.state.owner = str(user["id"]) if user else hashlib.sha256(supplied.encode()).hexdigest()
@@ -94,24 +98,24 @@ def app_for(role, *, lifespan=None):
 
     @app.get("/health")
     def health():
+        """Return the service's configured readiness signal."""
         if getattr(app.state, "health", None):
             app.state.health()
         return {"version": VERSION, "status": "ok", "service": role}
 
     @app.exception_handler(ValueError)
     async def invalid(request, exc):
-        from fastapi.responses import JSONResponse
         return JSONResponse(error("validation", str(exc)), status_code=400)
 
     @app.exception_handler(ValidationError)
     async def invalid_schema(request, exc):
-        from fastapi.responses import JSONResponse
         return JSONResponse(error("validation", "request does not match v0 schema"), status_code=400)
 
     return app
 
 
 def headers(owner=None):
+    """Build HTTP headers for an authenticated request between services."""
     result = {"Authorization": "Bearer " + os.environ["RAH_TOKEN"], "X-Schema-Version": VERSION}
     if owner:
         result["X-Owner"] = owner
@@ -119,7 +123,7 @@ def headers(owner=None):
 
 
 def remote(url, method="GET", body=None, owner=None, timeout=130):
-    """Never retry a mutation: its outcome may be unknown after transport loss."""
+    """Send a bounded JSON request between services. Mutations are never retried here."""
     try:
         with httpx.stream(method, url, json=body, headers=headers(owner), timeout=timeout) as response:
             data = bytearray()

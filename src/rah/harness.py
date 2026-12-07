@@ -37,6 +37,7 @@ CLOSED_SESSION_LIMIT = 128
 
 
 def reconcile_sandboxes():
+    """Reap stale workers at startup and persist failures for runs interrupted by the restart."""
     if db.enabled():
         db.initialize()
     remote(SANDBOX + "/v0/reset", "POST", {"epoch": EPOCH})
@@ -53,6 +54,7 @@ def reconcile_sandboxes():
 
 @asynccontextmanager
 async def lifespan(_app):
+    """Reconcile sandbox state before accepting requests."""
     reconcile_sandboxes()
     yield
 
@@ -62,12 +64,14 @@ app = app_for("harness", lifespan=lifespan)
 
 @app.get("/v0/connect")
 def connect(x_owner: str = Header(default="")):
+    """Confirm that the gateway has supplied an authenticated owner."""
     if not x_owner:
         raise HTTPException(403, "missing owner")
     return {"version": "0", "status": "connected"}
 
 
 def owned(sid, owner):
+    """Load a session from memory or PostgreSQL and enforce ownership."""
     if not owner:
         raise HTTPException(404, "unknown session")
     with lock:
@@ -80,6 +84,7 @@ def owned(sid, owner):
 
 
 def emit(s, kind, data, details=None, op=None):
+    """Append an ordered event, persisting sanitized data before making it visible to streams."""
     with lock:
         event = {"version": "0", "id": len(s["events"]) + 1, "type": kind, "data": data}
         if db.enabled():
@@ -94,6 +99,7 @@ def emit(s, kind, data, details=None, op=None):
 
 
 def tool_preview(args, observation):
+    """Build bounded tool previews for live events."""
     def preview(value, limit):
         return value if len(value) <= limit else value[:limit] + " … (truncated)"
 
@@ -106,6 +112,7 @@ def tool_preview(args, observation):
 
 
 def finish(s, op, result, force=False):
+    """Record the terminal result once and persist it with the idempotent operation response."""
     with lock:
         if op["state"] == "finished":
             return
@@ -113,12 +120,24 @@ def finish(s, op, result, force=False):
             return
         op.update(state="finished", result={"version": "0", **result})
         s["result"] = op["result"]
-        code = (result.get("error") or {}).get("code")
-        emit(s, "result", {"request_id": op["request_id"], "outcome": result["outcome"], "error_type": (result.get("error") or {}).get("type"), "error_code": code if isinstance(code, str) and code in DIAGNOSTIC_CODES else None, "model": result.get("model"), "provider": result.get("provider"), "usage": result.get("usage", {}), "seconds": result.get("seconds", 0)}, op=op)
+        problem = result.get("error") or {}
+        code = problem.get("code")
+        event_data = {
+            "request_id": op["request_id"],
+            "outcome": result["outcome"],
+            "error_type": problem.get("type"),
+            "error_code": code if isinstance(code, str) and code in DIAGNOSTIC_CODES else None,
+            "model": result.get("model"),
+            "provider": result.get("provider"),
+            "usage": result.get("usage", {}),
+            "seconds": result.get("seconds", 0),
+        }
+        emit(s, "result", event_data, op=op)
 
 
 @app.post("/v0/sessions")
 def provision(body: dict, x_owner: str = Header(default="")):
+    """Reserve a session and create its sandbox, reusing the reservation on a retry."""
     validate_payload("client-server", "provision", body)
     if not x_owner:
         raise HTTPException(403, "missing owner")
@@ -131,7 +150,8 @@ def provision(body: dict, x_owner: str = Header(default="")):
         workspace["network_profile"] = "allowlist"
     if body.get("workspace_mode") == "mount":
         workspace.update(workspace_mode="mount", mount_mode=body["mount_mode"])
-    fingerprint = hashlib.sha256(json.dumps(workspace if harness == BASELINE else {**workspace, "harness": harness}, sort_keys=True).encode()).hexdigest()
+    identity = workspace if harness == BASELINE else {**workspace, "harness": harness}
+    fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     with lock:
         key = (x_owner, rid)
         if rid and key in provisions:
@@ -182,6 +202,7 @@ def provision(body: dict, x_owner: str = Header(default="")):
 
 @app.post("/v0/sessions/{sid}/attach")
 def attach(sid: str, body: dict, x_owner: str = Header(default="")):
+    """Attach the reverse SSH workspace before allowing a mounted session to run."""
     validate_payload("client-server", "attach", body)
     s = owned(sid, x_owner)
     if not s.get("mount") or s["released"] or s["cancelled"] or s.get("closing"):
@@ -192,6 +213,7 @@ def attach(sid: str, body: dict, x_owner: str = Header(default="")):
 
 
 def agent_loop(sid, s, op, body):
+    """Choose model actions and dispatch tools until the run reaches a terminal result."""
     started = time.monotonic()
     implementation = s.get("harness", BASELINE)
     replay = "replay" in body
@@ -206,10 +228,10 @@ def agent_loop(sid, s, op, body):
     verified = touched = False
     value, args = None, None
 
-    def inactive():
+    def _run_is_inactive():
         return s["cancelled"] or s.get("mount_lost")
 
-    def repair(message):
+    def _request_repair(message):
         nonlocal repairs
         if repairs >= REPAIR_LIMIT:
             return False
@@ -218,9 +240,10 @@ def agent_loop(sid, s, op, body):
         emit(s, "repair", {"step": step, "attempt": repairs})
         return True
 
-    def ask():
+    def _request_decision():
+        """Request and validate the next decision, handling the selected harness policy."""
         nonlocal step, value, args, outcome, text, failure, info, verified
-        if inactive():
+        if _run_is_inactive():
             return "stop"
         step += 1
         if step >= STEP_LIMIT:
@@ -238,12 +261,12 @@ def agent_loop(sid, s, op, body):
         except HTTPException as exc:
             detail = exc.detail if isinstance(exc.detail, dict) else {}
             code = (detail.get("error") or {}).get("code")
-            if structured and code in {"provider_decision_invalid", "provider_response_json"} and repair(
+            if structured and code in {"provider_decision_invalid", "provider_response_json"} and _request_repair(
                 "The previous decision could not be parsed. Return exactly one decision object with valid JSON tool arguments."
             ):
                 return "model"
             raise
-        if inactive():
+        if _run_is_inactive():
             return "stop"
         value = response["decision"]
         info = {k: response.get(k) for k in ("model", "provider", "synthetic")}
@@ -256,7 +279,7 @@ def agent_loop(sid, s, op, body):
             if structured and value["kind"] == "tool":
                 validate_tool_args(value["tool"], args)
         except (ValueError, ValidationError) as exc:
-            if structured and repair(f"Invalid arguments: {str(exc).splitlines()[0][:240]}"):
+            if structured and _request_repair(f"Invalid arguments: {str(exc).splitlines()[0][:240]}"):
                 return "model"
             raise
         messages.append({"role": "assistant", "content": json.dumps(value)})
@@ -270,15 +293,16 @@ def agent_loop(sid, s, op, body):
         text, outcome = value["text"], "completed"
         return "stop"
 
-    def dispatch():
+    def _dispatch_tool():
+        """Execute one tool through the sandbox manager and feed its observation back to the model."""
         nonlocal failure, touched
-        if inactive():
+        if _run_is_inactive():
             return "stop"
         tool = value["tool"]
         result = remote(SANDBOX + f"/v0/sessions/{sid}/exec", "POST", {
             "request_id": f"{op['request_id']}-{step}", "tool": tool, "args": args, "timeout": 30,
         })
-        if inactive():
+        if _run_is_inactive():
             return "stop"
         touched |= tool in {"write", "exec"}
         observation = result.get("result", {})
@@ -292,19 +316,19 @@ def agent_loop(sid, s, op, body):
         if problem.get("type") in {"timeout", "sandbox", "output_limit"}:
             failure = problem
             return "stop"
-        if structured and problem and not repair(f"Tool {tool} failed. Correct the call. {str(problem.get('message', ''))[:240]}"):
+        if structured and problem and not _request_repair(f"Tool {tool} failed. Correct the call. {str(problem.get('message', ''))[:240]}"):
             failure = problem
             return "stop"
         return "model"
 
     try:
         if implementation == LANGGRAPH:
-            run_langgraph(ask, dispatch)
+            run_langgraph(_request_decision, _dispatch_tool)
         else:
             route = "model"
             while route != "stop":
-                route = ask() if route == "model" else dispatch()
-        if inactive():
+                route = _request_decision() if route == "model" else _dispatch_tool()
+        if _run_is_inactive():
             return
     except HTTPException as exc:
         detail = exc.detail
@@ -320,6 +344,7 @@ def agent_loop(sid, s, op, body):
 
 @app.post("/v0/sessions/{sid}/runs")
 def run(sid: str, body: dict, x_owner: str = Header(default="")):
+    """Start a background run or return the existing operation for the same request ID."""
     validate_payload("client-server", "run", body)
     s = owned(sid, x_owner)
     rid, prompt = body.get("request_id", ""), body.get("prompt", "")
@@ -355,6 +380,7 @@ def run(sid: str, body: dict, x_owner: str = Header(default="")):
 
 @app.get("/v0/sessions/{sid}/operations/{rid}")
 def operation(sid: str, rid: str, x_owner: str = Header(default="")):
+    """Read the recorded state and result of a request."""
     op = owned(sid, x_owner)["operations"].get(rid)
     if not op:
         raise HTTPException(404, "unknown operation")
@@ -363,17 +389,20 @@ def operation(sid: str, rid: str, x_owner: str = Header(default="")):
 
 @app.get("/v0/sessions/{sid}/result")
 def result(sid: str, x_owner: str = Header(default="")):
+    """Return the session's terminal result or its running status."""
     s = owned(sid, x_owner)
     return s["result"] or {"version": "0", "outcome": "running"}
 
 
 @app.get("/v0/sessions/{sid}/trace")
 def trace(sid: str, x_owner: str = Header(default="")):
+    """Read the ordered trace without live tool previews."""
     return {"version": "0", "events": list(owned(sid, x_owner)["events"])}
 
 
 @app.get("/v0/sessions/{sid}/events")
 def events(sid: str, after: int = 0, last_event_id: str = Header(default=""), x_owner: str = Header(default=""), details: bool = False):
+    """Stream session events from the client's cursor until completion or the stream deadline."""
     s = owned(sid, x_owner)
     cursor = int(last_event_id) if last_event_id else after
     if cursor < 0 or cursor > len(s["events"]):
@@ -402,6 +431,7 @@ def events(sid: str, after: int = 0, last_event_id: str = Header(default=""), x_
 
 @app.post("/v0/sessions/{sid}/collect")
 def collect(sid: str, body: dict, x_owner: str = Header(default="")):
+    """Ask the sandbox manager to collect the session's fixture artifacts."""
     validate_payload("client-server", "collect", body)
     if owned(sid, x_owner)["released"]:
         raise HTTPException(409, "session released")
@@ -431,6 +461,7 @@ def retire(sid, s):
 
 @app.post("/v0/sessions/{sid}/cancel")
 def cancel(sid: str, x_owner: str = Header(default="")):
+    """Stop the active sandbox and publish cancellation to the run's observers."""
     s = owned(sid, x_owner)
     if db.enabled() and s["released"]:
         return {"version": "0", "state": "released"}
@@ -453,6 +484,7 @@ def cancel(sid: str, x_owner: str = Header(default="")):
 
 @app.post("/v0/sessions/{sid}/release")
 def release(sid: str, x_owner: str = Header(default="")):
+    """Release the workspace and remove closed session state from the active registry."""
     s = owned(sid, x_owner)
     with lock:
         if db.enabled() and s["released"]:
@@ -475,6 +507,7 @@ def release(sid: str, x_owner: str = Header(default="")):
 @app.post("/v0/sessions/{sid}/mount-lost")
 def mount_lost(sid: str, x_owner: str = Header(default="")):
     # Gateway requests always carry an owner. This callback is internal.
+    """Handle the internal notification that a session's workspace disconnected."""
     if x_owner:
         raise HTTPException(404, "unknown operation")
     with lock:

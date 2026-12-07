@@ -25,6 +25,7 @@ exec(compile(payload['tests'], '<hidden checks>', 'exec'), {'__name__': '__main_
 
 
 def isolated_check(files, tests):
+    """Evaluate collected code against hidden tests in a separate restricted Docker container."""
     docker = ["docker"]
     context = os.environ.get("DOCKER_CONTEXT") or ("desktop-linux" if os.name == "nt" else None)
     if context:
@@ -55,6 +56,7 @@ def isolated_check(files, tests):
 
 
 def conflict_answer(data):
+    """Normalize the reported conflict into a filename and comparable Python expressions."""
     prefix, separator, expressions = data.decode("utf-8").strip().partition(": expected ")
     if not separator or not prefix.startswith("conflict "):
         raise ValueError("invalid conflict report")
@@ -73,6 +75,7 @@ def conflict_answer(data):
 
 
 def check(task_dir, files):
+    """Evaluate collected artifacts using the benchmark's trusted checker specification."""
     try:
         spec = json.loads((Path(task_dir) / "expected.json").read_text(encoding="utf-8"))
         expected = {name: base64.b64decode(value) for name, value in spec["outputs"].items()}

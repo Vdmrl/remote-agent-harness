@@ -16,6 +16,7 @@ _graph_lock = Lock()
 
 
 def compact(observation):
+    """Keep the beginning and end of large observations within a bounded model context."""
     def shorten(value):
         half = OBSERVATION_LIMIT // 2
         if not isinstance(value, str) or len(value) <= OBSERVATION_LIMIT:
@@ -27,6 +28,7 @@ def compact(observation):
 
 
 def validate_tool_args(tool, args):
+    """Check tool arguments early so the structured variant can ask the model to repair them."""
     required = {"list": (), "read": ("path",), "write": ("path", "content"), "exec": ("command",)}
     for field in required[tool]:
         if not isinstance(args.get(field), str) or (field != "content" and not args[field]):
@@ -34,16 +36,21 @@ def validate_tool_args(tool, args):
 
 
 class Routing(TypedDict):
+    """Carry the next node name between LangGraph steps."""
+
     route: str
 
 
 class RunCallbacks(TypedDict):
+    """Supply each graph invocation with its own model and tool adapters."""
+
     ask: Callable[[], str]
     dispatch: Callable[[], str]
 
 
 @cache
 def _compiled_graph():
+    """Compile a topology shared across runs. Callbacks arrive in the invocation context."""
     from langgraph.graph import END, START, StateGraph
     from langgraph.runtime import Runtime
 
@@ -65,6 +72,7 @@ def _compiled_graph():
 
 def run_langgraph(ask, dispatch):
     # Serialize the first cache miss, while invocations use independent contexts.
+    """Run the shared graph with callbacks scoped to this invocation."""
     with _graph_lock:
         graph = _compiled_graph()
     graph.invoke(

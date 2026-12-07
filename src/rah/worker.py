@@ -15,6 +15,7 @@ TOTAL_LIMIT = 2 * 1024 * 1024
 
 
 def safe_path(name):
+    """Resolve a workspace-relative path and reject paths that escape the workspace."""
     if not isinstance(name, str) or not name or "\\" in name or "\x00" in name:
         raise ValueError("invalid path")
     rel = PurePosixPath(name)
@@ -27,6 +28,7 @@ def safe_path(name):
 
 
 def regular(path):
+    """Read a bounded regular file from the workspace."""
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_size > FILE_LIMIT:
         raise ValueError("only bounded regular files are supported")
@@ -37,7 +39,35 @@ def regular(path):
     return data
 
 
+def _execute_command(args):
+    """Run a bounded shell command and return its exit status and captured output."""
+    command = args["command"]
+    if not isinstance(command, str) or len(command) > 8192:
+        raise ValueError("invalid command")
+    env = {"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8"}
+    env.update({key: os.environ[key] for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy") if key in os.environ})
+    process = subprocess.Popen(["/bin/sh", "-c", command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    with selectors.DefaultSelector() as selector:
+        selector.register(process.stdout, selectors.EVENT_READ, "stdout")
+        selector.register(process.stderr, selectors.EVENT_READ, "stderr")
+        while selector.get_map():
+            for key, _ in selector.select(timeout=0.2):
+                chunk = os.read(key.fileobj.fileno(), 8192)
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                output[key.data].extend(chunk)
+                if sum(map(len, output.values())) > 120000:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                    return {"error": {"type": "output_limit", "message": "command output exceeds 120000 bytes"}}
+    code = process.wait()
+    return {"exit_code": code, **{k: v.decode("utf-8", "replace") for k, v in output.items()}, "error": None if code == 0 else {"type": "command", "message": "nonzero exit status"}}
+
+
 def perform(tool, args):
+    """Dispatch one filesystem or command tool inside the Worker."""
     if tool == "seed":
         for name, content in args["files"].items():
             perform("write", {"path": name, "content": content, "encoding": "base64"})
@@ -66,29 +96,7 @@ def perform(tool, args):
             output.write(data)
         return {"bytes": len(data)}
     if tool == "exec":
-        command = args["command"]
-        if not isinstance(command, str) or len(command) > 8192:
-            raise ValueError("invalid command")
-        env = {"PATH": os.environ["PATH"], "HOME": "/tmp", "LANG": "C.UTF-8"}
-        env.update({key: os.environ[key] for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy") if key in os.environ})
-        process = subprocess.Popen(["/bin/sh", "-c", command], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
-        output = {"stdout": bytearray(), "stderr": bytearray()}
-        with selectors.DefaultSelector() as selector:
-            selector.register(process.stdout, selectors.EVENT_READ, "stdout")
-            selector.register(process.stderr, selectors.EVENT_READ, "stderr")
-            while selector.get_map():
-                for key, _ in selector.select(timeout=0.2):
-                    chunk = os.read(key.fileobj.fileno(), 8192)
-                    if not chunk:
-                        selector.unregister(key.fileobj)
-                        continue
-                    output[key.data].extend(chunk)
-                    if sum(map(len, output.values())) > 120000:
-                        os.killpg(process.pid, signal.SIGKILL)
-                        process.wait()
-                        return {"error": {"type": "output_limit", "message": "command output exceeds 120000 bytes"}}
-        code = process.wait()
-        return {"exit_code": code, **{k: v.decode("utf-8", "replace") for k, v in output.items()}, "error": None if code == 0 else {"type": "command", "message": "nonzero exit status"}}
+        return _execute_command(args)
     if tool == "collect":
         files, size = {}, 0
         for path in ROOT.rglob("*"):
@@ -106,6 +114,7 @@ def perform(tool, args):
 
 
 def main():
+    """Decode one tool request and print its result envelope."""
     try:
         request = json.loads(base64.b64decode(sys.argv[1], validate=True))
         result = perform(request["tool"], request.get("args", {}))

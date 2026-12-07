@@ -30,20 +30,24 @@ harness_epoch = None
 
 
 def instance_id():
+    """Return the deployment label used to isolate sandbox cleanup."""
     return os.environ.get("RAH_INSTANCE_ID") or os.environ.get("COMPOSE_PROJECT_NAME") or "remote-agent-harness"
 
 
 def engine():
+    """Connect to the Docker daemon used by the sandbox manager."""
     return docker.from_env(timeout=30)
 
 
 def ready():
+    """Check that Docker and the worker image are available."""
     client = engine()
     client.ping()
     client.images.get(os.environ.get("SANDBOX_IMAGE", "remote-agent-harness-sandbox:0.1.0"))
 
 
 def create_container(sid, mount_mode=None, network_profile="none"):
+    """Start an isolated worker with the selected workspace and network policy."""
     client = engine()
     name = "rah-" + sid
     tmpfs = {"/tmp": "rw,noexec,nosuid,nodev,size=8m,uid=10001,gid=10001,mode=0700"}
@@ -86,6 +90,7 @@ def create_container(sid, mount_mode=None, network_profile="none"):
 
 
 def fixtures(files):
+    """Validate and decode seed files before writing them into the container."""
     if not isinstance(files, dict) or len(files) > MAX_FILES:
         raise ValueError("fixtures must be a bounded mapping of paths to base64")
     archive, size = io.BytesIO(), 0
@@ -108,17 +113,20 @@ def fixtures(files):
 
 
 def session(sid):
+    """Retrieve the manager's state for a known session."""
     if sid not in sessions:
         raise HTTPException(404, "unknown sandbox")
     return sessions[sid]
 
 
 def mount_request(sid, action="", body=None):
+    """Call Mount Manager for a workspace owned by this session."""
     url = os.environ.get("MOUNT_MANAGER_URL", "http://mount-manager:8000") + f"/v0/mounts/{sid}{action}"
     return remote(url, "GET" if body is None else "POST", body, timeout=20)
 
 
 def destroy(s, release_mount=True):
+    """Remove the worker and release its mount while excluding concurrent lifecycle changes."""
     with s["lifecycle"]:
         if s["removed"]:
             return
@@ -136,6 +144,7 @@ def destroy(s, release_mount=True):
 
 
 def reap():
+    """Remove stale workers owned by this deployment at startup."""
     labels = ["rah.sandbox=true", f"rah.instance={instance_id()}"]
     for container in engine().containers.list(all=True, filters={"label": labels}):
         try:
@@ -149,6 +158,7 @@ def reap():
 
 @asynccontextmanager
 async def lifespan(_app):
+    """Reap old workers on startup and destroy managed workers on shutdown."""
     reap()
     try:
         yield
@@ -163,6 +173,7 @@ app.state.health = ready
 
 @app.post("/v0/reset")
 def reset(body: dict):
+    """Adopt the new harness epoch and remove workers from older epochs."""
     global harness_epoch
     epoch = body.get("epoch", "")
     if not isinstance(epoch, str) or not re.fullmatch(r"[a-f0-9]{32}", epoch):
@@ -177,8 +188,27 @@ def reset(body: dict):
     return {"version": "0", "state": "ready"}
 
 
+def _seed_worker(state, files):
+    """Write fixture files through the Worker in bounded argument batches."""
+    # Docker archive upload rejects a read-only rootfs even for a tmpfs target.
+    def write_batch(batch):
+        response = execute(state, {"tool": "seed", "args": {"files": batch}, "timeout": 15})
+        if response.get("error"):
+            raise ValueError("fixture worker failed")
+
+    batch = {}
+    for name, content in sorted(files.items()):
+        if batch and len(json.dumps({**batch, name: content})) > 89000:
+            write_batch(batch)
+            batch = {}
+        batch[name] = content
+    if batch:
+        write_batch(batch)
+
+
 @app.post("/v0/sessions")
 def provision(body: dict):
+    """Reserve a workspace and start the Worker for seed mode or obtain a mount ticket."""
     global harness_epoch
     validate_payload("harness-sandbox", "provision", body)
     archive = fixtures(body.get("files", {}))
@@ -213,20 +243,7 @@ def provision(body: dict):
             return provision_result(sid, value)
         value["container"] = create_container(sid, network_profile=profile)
         try:
-            # Docker archive upload rejects a read-only rootfs even for a tmpfs target.
-            # Seed via our nonroot in-container worker in bounded argument batches.
-            batch = {}
-            for name, content in sorted(body.get("files", {}).items()):
-                if batch and len(json.dumps({**batch, name: content})) > 89000:
-                    seeded = execute(value, {"tool": "seed", "args": {"files": batch}, "timeout": 15})
-                    if seeded.get("error"):
-                        raise ValueError("fixture worker failed")
-                    batch = {}
-                batch[name] = content
-            if batch:
-                seeded = execute(value, {"tool": "seed", "args": {"files": batch}, "timeout": 15})
-                if seeded.get("error"):
-                    raise ValueError("fixture worker failed")
+            _seed_worker(value, body.get("files", {}))
         except Exception as exc:
             destroy(value)
             value.update(container=None, removed=False, closing=False)
@@ -236,6 +253,7 @@ def provision(body: dict):
 
 
 def provision_result(sid, state):
+    """Build the response for a successful or retried workspace provision."""
     result = {"version": "0", "session_id": sid}
     if state.get("mount"):
         result["mount"] = state["mount"]
@@ -244,6 +262,7 @@ def provision_result(sid, state):
 
 @app.post("/v0/sessions/{sid}/attach")
 def attach(sid: str, body: dict):
+    """Attach the tunnel and verify that the Worker can see the propagated mount."""
     validate_payload("harness-sandbox", "attach", body)
     s = session(sid)
     with s["lifecycle"]:
@@ -268,6 +287,7 @@ def attach(sid: str, body: dict):
 
 
 def mount_active(s):
+    """Check whether a mounted workspace is still attached."""
     if not s.get("mount"):
         return True
     try:
@@ -277,6 +297,7 @@ def mount_active(s):
 
 
 def execute(s, body):
+    """Run the worker tool and enforce the command deadline and output limit."""
     timeout = body.get("timeout", 30)
     if not isinstance(timeout, (int, float)) or not 0.1 <= timeout <= 120:
         raise ValueError("timeout must be 0.1..120 seconds")
@@ -318,6 +339,7 @@ def execute(s, body):
 
 @app.post("/v0/sessions/{sid}/exec")
 def exec_tool(sid: str, body: dict):
+    """Deduplicate a tool request before executing it inside the Worker."""
     validate_payload("harness-sandbox", "exec", body)
     s = session(sid)
     rid = body.get("request_id", "")
@@ -356,6 +378,7 @@ def exec_tool(sid: str, body: dict):
 
 @app.get("/v0/sessions/{sid}/operations/{rid}")
 def operation(sid: str, rid: str):
+    """Return the state or result of a previously submitted tool request."""
     op = session(sid)["operations"].get(rid)
     if op is None:
         raise HTTPException(404, "unknown operation")
@@ -364,6 +387,7 @@ def operation(sid: str, rid: str):
 
 @app.post("/v0/sessions/{sid}/collect")
 def collect(sid: str, body: dict):
+    """Collect files from the Worker for a seeded workspace."""
     validate_payload("harness-sandbox", "collect", body)
     if session(sid).get("mount"):
         raise HTTPException(409, "workspace files already reside on the client")
@@ -373,6 +397,7 @@ def collect(sid: str, body: dict):
 @app.post("/v0/sessions/{sid}/cancel")
 @app.post("/v0/sessions/{sid}/release")
 def release(sid: str):
+    """Remove the session's worker and release its workspace resources."""
     s = session(sid)
     destroy(s)
     return {"version": "0", "state": "released", "artifacts_lost": not bool(s.get("mount"))}
@@ -380,6 +405,7 @@ def release(sid: str):
 
 @app.post("/v0/sessions/{sid}/mount-lost")
 def mount_lost(sid: str):
+    """Destroy the worker after a mount disconnect and notify the harness."""
     s = session(sid)
     if s.get("mount"):
         destroy(s, release_mount=False)

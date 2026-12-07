@@ -63,15 +63,18 @@ CREATE TABLE IF NOT EXISTS trace_events (
 
 
 def enabled():
+    """Report whether durable storage is configured for this service."""
     return bool(os.environ.get("DATABASE_URL"))
 
 
 def connect():
+    """Open a PostgreSQL connection with bounded connection and query times."""
     return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5,
                            options="-c statement_timeout=5000", row_factory=dict_row)
 
 
 def initialize():
+    """Create the storage tables under a transaction lock shared by service startups."""
     with connect() as conn:
         # Gateway and Harness may initialize the same database concurrently.
         conn.execute("SELECT pg_advisory_xact_lock(922132)")
@@ -79,16 +82,19 @@ def initialize():
 
 
 def password_hash(password, salt=None):
+    """Derive a salted password hash in the format stored for user accounts."""
     salt = salt if salt is not None else secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PASSWORD_ITERATIONS)
     return salt.hex() + ":" + digest.hex()
 
 
 def token_hash(token):
+    """Derive the digest stored for a bearer token."""
     return hashlib.sha256(token.encode()).hexdigest()
 
 
 def register(username, password):
+    """Create an account and return its public identity if the username is available."""
     user_id = secrets.token_hex(16)
     hashed = password_hash(password)
     with connect() as conn:
@@ -100,6 +106,7 @@ def register(username, password):
 
 
 def login(username, password):
+    """Verify credentials and issue a bearer token whose digest is stored with an expiry."""
     with connect() as conn:
         user = conn.execute("SELECT * FROM users WHERE username = %s", (username,)).fetchone()
         stored = user["password_hash"] if user else "00" * 16 + ":" + "00" * 32
@@ -114,6 +121,7 @@ def login(username, password):
 
 
 def authenticated_user(token):
+    """Resolve an unexpired, unrevoked bearer token to its account."""
     with connect() as conn:
         return conn.execute(
             """SELECT users.id, users.username FROM auth_tokens
@@ -124,12 +132,14 @@ def authenticated_user(token):
 
 
 def logout(token):
+    """Revoke the bearer token by updating its stored digest record."""
     with connect() as conn:
         conn.execute("UPDATE auth_tokens SET revoked_at = now() WHERE token_hash = %s AND revoked_at IS NULL",
                      (token_hash(token),))
 
 
 def reserve_session(sid, owner, harness, model, workspace, rid, fingerprint):
+    """Reserve an active-session slot or return the existing idempotent reservation."""
     with connect() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(922133)")
         if rid:
@@ -152,6 +162,7 @@ def reserve_session(sid, owner, harness, model, workspace, rid, fingerprint):
 
 
 def save_state(s, state, conn=None):
+    """Persist the session lifecycle state and its latest terminal result."""
     if conn is None:
         with connect() as connection:
             save_state(s, state, connection)
@@ -165,6 +176,7 @@ def save_state(s, state, conn=None):
 
 
 def save_event(s, event, op=None):
+    """Store a trace event and its associated operation update in one transaction."""
     with connect() as conn:
         conn.execute("INSERT INTO trace_events (session_id,event_id,event_type,payload_json) VALUES (%s,%s,%s,%s)",
                      (s["sid"], event["id"], event["type"], Jsonb(event["data"])))
@@ -176,20 +188,27 @@ def save_event(s, event, op=None):
                 (s["sid"], op["request_id"], op["fingerprint"],
                  Jsonb({key: value for key, value in op.items() if key != "fingerprint"})),
             )
-        state = "released" if s["released"] else ("running" if event["type"] == "started" else "ready" if event["type"] == "result" else None)
-        if state is not None:
-            save_state(s, state, conn)
+        if s["released"]:
+            state = "released"
+        elif event["type"] == "started":
+            state = "running"
+        elif event["type"] == "result":
+            state = "ready"
+        else:
+            return
+        save_state(s, state, conn)
 
 
 def load_session(sid):
+    """Restore the session, idempotency records, and ordered trace from PostgreSQL."""
     with connect() as conn:
         row = conn.execute("SELECT * FROM sessions WHERE session_id=%s", (sid,)).fetchone()
         if not row:
             return None
-        operations = conn.execute(
+        operation_rows = conn.execute(
             "SELECT request_id,request_hash,response_json FROM idempotency_keys WHERE session_id=%s", (sid,),
         ).fetchall()
-        events = conn.execute(
+        event_rows = conn.execute(
             "SELECT event_id,event_type,payload_json FROM trace_events WHERE session_id=%s ORDER BY event_id", (sid,),
         ).fetchall()
     return {
@@ -197,13 +216,20 @@ def load_session(sid):
         "harness": row["harness_name"], "result": row["terminal_result"],
         "released": row["released_at"] is not None,
         "cancelled": False, "provisioned": row["state"] != "provisioning",
-        "operations": {op["request_id"]: {**op["response_json"], "fingerprint": op["request_hash"]} for op in operations},
-        "events": [{"version": "0", "id": e["event_id"], "type": e["event_type"], "data": e["payload_json"]} for e in events],
+        "operations": {
+            entry["request_id"]: {**entry["response_json"], "fingerprint": entry["request_hash"]}
+            for entry in operation_rows
+        },
+        "events": [
+            {"version": "0", "id": event["event_id"], "type": event["event_type"], "data": event["payload_json"]}
+            for event in event_rows
+        ],
         "workspace_mode": row["workspace_mode"],
     }
 
 
 def interrupted_sessions():
+    """List unreleased sessions that need startup reconciliation."""
     with connect() as conn:
         return [r["session_id"] for r in conn.execute(
             "SELECT session_id FROM sessions WHERE released_at IS NULL"

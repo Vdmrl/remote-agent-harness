@@ -17,6 +17,7 @@ from rah.common import MAX_BODY, MAX_BYTES, MAX_FILES, path_ok
 
 
 def seed(folder):
+    """Encode a bounded directory as the fixture payload for a seeded workspace."""
     files, total = {}, 0
     root = Path(folder).resolve()
     for path in root.rglob("*"):
@@ -36,6 +37,8 @@ def seed(folder):
 
 
 class Client:
+    """Share the versioned HTTP session API between the CLI and the local browser backend."""
+
     def __init__(self, server, token, transport=None):
         headers = {"X-Schema-Version": "0"}
         if token:
@@ -43,9 +46,11 @@ class Client:
         self.http = httpx.Client(base_url=server.rstrip("/"), headers=headers, timeout=140, transport=transport)
 
     def close(self):
+        """Close the underlying HTTP transport."""
         self.http.close()
 
     def request(self, method, path, body=None):
+        """Send a JSON request and decode its bounded response."""
         with self.http.stream(method, path, json=body) as response:
             raw = bytearray()
             for chunk in response.iter_bytes():
@@ -56,20 +61,25 @@ class Client:
             return json.loads(raw)
 
     def connect(self):
+        """Verify that the gateway accepts the client's credentials."""
         return self.request("GET", "/v0/connect")
 
     def register(self, username, password):
+        """Create a gateway account."""
         return self.request("POST", "/v0/auth/register", {"username": username, "password": password})
 
     def login(self, username, password):
+        """Authenticate an account and install its bearer token on this client."""
         result = self.request("POST", "/v0/auth/login", {"username": username, "password": password})
         self.http.headers["Authorization"] = "Bearer " + result["token"]
         return result
 
     def logout(self):
+        """Ask the gateway to revoke the current token."""
         return self.request("POST", "/v0/auth/logout")
 
     def provision(self, files=None, request_id=None, *, network_profile="none", harness=None):
+        """Create a seeded workspace and return its session ID."""
         body = {"files": files or {}, "request_id": request_id or uuid.uuid4().hex}
         if network_profile != "none":
             body["network_profile"] = network_profile
@@ -79,6 +89,7 @@ class Client:
 
     @asynccontextmanager
     async def mount(self, folder, mode, ssh_host=None, *, network_profile="none", harness=None):
+        """Manage a reverse SSH workspace and release the session when its context exits."""
         from rah.mount_client import tunnel
 
         root = Path(folder).resolve(strict=True)
@@ -110,6 +121,7 @@ class Client:
             raise
 
     def send(self, sid, prompt, request_id=None, replay=None, *, event_details=False):
+        """Submit a run with a stable request ID."""
         body = {"request_id": request_id or uuid.uuid4().hex, "prompt": prompt}
         if replay is not None:
             body["replay"] = replay
@@ -118,6 +130,7 @@ class Client:
         return self.request("POST", f"/v0/sessions/{sid}/runs", body)
 
     def wait(self, sid, rid, timeout=450):
+        """Poll a run until its terminal result is available."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             result = self.request("GET", f"/v0/sessions/{sid}/operations/{rid}")
@@ -127,6 +140,7 @@ class Client:
         raise TimeoutError("run still active; query status or cancel")
 
     def events(self, sid, after=0):
+        """Yield server events from the requested cursor."""
         with self.http.stream("GET", f"/v0/sessions/{sid}/events", params={"after": after}) as response:
             response.raise_for_status()
             for line in response.iter_lines():
@@ -136,6 +150,7 @@ class Client:
                     yield json.loads(line[6:])
 
     def collect(self, sid):
+        """Decode a bounded set of artifacts from a seeded workspace."""
         envelope = self.request("POST", f"/v0/sessions/{sid}/collect", {"request_id": "collect-" + uuid.uuid4().hex})
         result = envelope.get("result", {})
         if "error" in result:
@@ -155,6 +170,7 @@ class Client:
         return decoded
 
     def download(self, sid, folder):
+        """Copy collected artifacts to a local directory."""
         files = self.collect(sid)
         root = Path(folder).resolve()
         root.mkdir(parents=True, exist_ok=True)
@@ -167,27 +183,30 @@ class Client:
         return len(files)
 
     def cancel(self, sid):
+        """Request cancellation of the session's active run."""
         return self.request("POST", f"/v0/sessions/{sid}/cancel", {})
 
     def release(self, sid):
+        """Ask the gateway to release the sandbox workspace."""
         return self.request("POST", f"/v0/sessions/{sid}/release", {})
 
 
 async def run_mounted(client, args):
+    """Keep the CLI mount open, optionally submitting a prompt on the mounted session."""
     async with client.mount(args.mount, args.mount_mode, args.mount_ssh_host,
                             network_profile=args.network_profile, harness=args.harness) as (sid, conn):
         print(json.dumps({"session_id": sid, "workspace_mode": "mount", "mount_mode": args.mount_mode}), flush=True)
         if args.prompt is None:
             await conn.wait_closed()
-        else:
-            op = await asyncio.to_thread(client.send, sid, args.prompt)
-            result = await asyncio.to_thread(client.wait, sid, op["request_id"])
-            print(json.dumps(result, ensure_ascii=True), flush=True)
-            return result["outcome"] != "completed"
-    return False
+            return False
+        operation = await asyncio.to_thread(client.send, sid, args.prompt)
+        result = await asyncio.to_thread(client.wait, sid, operation["request_id"])
+        print(json.dumps(result, ensure_ascii=True), flush=True)
+        return result["outcome"] != "completed"
 
 
 def main():
+    """Parse the CLI command and dispatch it with a shared HTTP client."""
     parser = argparse.ArgumentParser(description="Remote harness client; --token can be supplied through RAH_CLIENT_TOKEN")
     parser.add_argument("--server", default=os.environ.get("RAH_SERVER", "http://localhost:8080"))
     parser.add_argument("--token", default=os.environ.get("RAH_CLIENT_TOKEN", ""))

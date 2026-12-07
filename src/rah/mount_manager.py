@@ -24,6 +24,8 @@ mounts = {}
 
 @dataclass
 class Workspace:
+    """Track a mount ticket, SSH connection, filesystem process, and cleanup state."""
+
     path: Path
     mode: str
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
@@ -40,13 +42,16 @@ class ReverseSSH(asyncssh.SSHServer):
     """Accept one authenticated connection and one dynamic loopback forward."""
 
     def connection_made(self, conn):
+        """Keep the SSH connection for the workspace it authenticates."""
         self.conn = conn
         self.workspace = None
 
     def password_auth_supported(self):
+        """Enable token authentication for mount clients."""
         return True
 
     def validate_password(self, username, password):
+        """Bind an unused mount ticket to its SSH connection."""
         entry = mounts.get(username)
         if (entry is None or entry.closed or entry.connection is not None
                 or not compare_digest(entry.token.encode(), password.encode())):
@@ -56,6 +61,7 @@ class ReverseSSH(asyncssh.SSHServer):
         return True
 
     async def server_requested(self, host, port):
+        """Open the single reverse listener allowed for a workspace."""
         entry = self.workspace
         if entry is None or entry.closed or entry.listener or host != "127.0.0.1" or port != 0:
             return False
@@ -63,6 +69,7 @@ class ReverseSSH(asyncssh.SSHServer):
         return entry.listener
 
     def connection_lost(self, exc):
+        """Schedule cleanup for the disconnected workspace."""
         if self.workspace is not None:
             sid = self.workspace.path.name
             asyncio.create_task(cleanup(sid, self.workspace))
@@ -70,11 +77,13 @@ class ReverseSSH(asyncssh.SSHServer):
 
 def is_mounted(path):
     # Workspace names contain hex only and the mount root contains no spaces.
+    """Check the daemon's mount table for an SSHFS mount at the workspace path."""
     return any(line.split()[4] == str(path) and " - fuse.sshfs " in line
                for line in Path("/proc/self/mountinfo").read_text().splitlines())
 
 
 async def unmount(path):
+    """Detach SSHFS with bounded retries and remove the empty mount directory."""
     for command in (("fusermount3", "-u", "-z"), ("umount", "-l")):
         if not is_mounted(path):
             break
@@ -95,6 +104,7 @@ async def unmount(path):
 
 
 async def cleanup(sid, entry, notify=True):
+    """Close workspace resources and optionally notify the sandbox manager."""
     async with entry.lock:
         if mounts.get(sid) is not entry:
             return
@@ -123,6 +133,7 @@ async def cleanup(sid, entry, notify=True):
 
 
 async def watch_process(sid, entry):
+    """Clean up the workspace when its SSHFS process exits."""
     await entry.process.wait()
     await cleanup(sid, entry)
 
@@ -130,6 +141,7 @@ async def watch_process(sid, entry):
 @asynccontextmanager
 async def lifespan(app):
     # Fail closed on unsupported daemon paths and clean abandoned mount points.
+    """Start the reverse SSH service and clean its mounts on shutdown."""
     root_line = next((line for line in Path("/proc/self/mountinfo").read_text().splitlines()
                       if line.split()[4] == str(ROOT)), "")
     if not any(part.startswith("shared:") for part in root_line.split(" - ")[0].split()[6:]):
@@ -154,6 +166,7 @@ app = app_for("mount-manager", lifespan=lifespan)
 
 @app.post("/v0/mounts/{sid}")
 async def provision(sid: str, body: dict):
+    """Issue or reuse a short-lived workspace ticket for the session."""
     mode = body.get("mount_mode")
     if not re.fullmatch(r"[a-f0-9]{32}", sid) or mode not in {"ro", "rw"}:
         raise ValueError("invalid mount session")
@@ -171,6 +184,7 @@ async def provision(sid: str, body: dict):
 
 @app.post("/v0/mounts/{sid}/attach")
 async def attach(sid: str, body: dict):
+    """Mount the client filesystem through the reverse listener and wait for SSHFS readiness."""
     entry = mounts.get(sid)
     if entry is None:
         raise HTTPException(404, "mount session unavailable")
@@ -183,7 +197,7 @@ async def attach(sid: str, body: dict):
             return {"state": "mounted"}
         port = entry.listener.get_port()
         entry.path.mkdir(mode=0o700, exist_ok=True)
-        opts = [
+        mount_options = [
             "cache=no", "dir_cache=no", "attr_timeout=0", "entry_timeout=0", "negative_timeout=0",
             "direct_io", "allow_other", "default_permissions", "uid=10001", "gid=10001",
             "nodev", "nosuid", "noexec", "password_stdin", "ServerAliveInterval=3",
@@ -191,12 +205,12 @@ async def attach(sid: str, body: dict):
             "NumberOfPasswordPrompts=1", "LogLevel=ERROR",
         ]
         if entry.mode == "ro":
-            opts.append("ro")
+            mount_options.append("ro")
         with tempfile.NamedTemporaryFile(mode="w", encoding="ascii") as known_hosts:
             known_hosts.write(f"[127.0.0.1]:{port} {' '.join(public_key[:2])}\n")
             known_hosts.flush()
             entry.process = await asyncio.create_subprocess_exec(
-                "sshfs", "-f", "-p", str(port), "-o", ",".join(opts + [
+                "sshfs", "-f", "-p", str(port), "-o", ",".join(mount_options + [
                     "UserKnownHostsFile=" + known_hosts.name, "GlobalKnownHostsFile=/dev/null",
                 ]), "workspace@127.0.0.1:/", str(entry.path), stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL,
@@ -219,6 +233,7 @@ async def attach(sid: str, body: dict):
 
 @app.get("/v0/mounts/{sid}")
 async def status(sid: str):
+    """Return the workspace's current mount readiness."""
     entry = mounts.get(sid)
     active = bool(entry and entry.ready and not entry.connection.is_closed()
                   and entry.process.returncode is None and is_mounted(entry.path))
@@ -227,6 +242,7 @@ async def status(sid: str):
 
 @app.post("/v0/mounts/{sid}/release")
 async def release(sid: str):
+    """Release any mount resources still held for the session."""
     entry = mounts.get(sid)
     if entry:
         await cleanup(sid, entry, notify=False)

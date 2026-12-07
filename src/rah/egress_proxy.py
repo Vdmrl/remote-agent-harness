@@ -20,6 +20,7 @@ NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
 
 def target(authority, default_port=None):
+    """Parse a hostname and port suitable for the egress allowlist."""
     match = re.fullmatch(r"([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?", authority)
     if not match:
         raise ValueError("invalid authority")
@@ -38,6 +39,7 @@ def target(authority, default_port=None):
 
 
 def destinations(authority, allowlist, default_port=None):
+    """Authorize the destination and resolve public socket addresses for dialing."""
     host, port = target(authority, default_port)
     if (host, port) not in allowlist:
         raise ValueError("destination is not allowlisted")
@@ -53,6 +55,7 @@ def destinations(authority, allowlist, default_port=None):
 
 
 def dial(records):
+    """Connect using the previously validated addresses, without a second DNS lookup."""
     for family, kind, protocol, _, address in records:
         peer = socket.socket(family, kind, protocol)
         peer.settimeout(TIMEOUT)
@@ -65,19 +68,23 @@ def dial(records):
 
 
 def without_hops(headers):
+    """Filter headers that apply only to the current proxy hop."""
     excluded = HOP_HEADERS | {name.strip().lower() for item in headers.get_all("Connection", [])
                               for name in item.split(",")}
     return [(name, value) for name, value in headers.items() if name.lower() not in excluded]
 
 
 class ProxyHandler(BaseHTTPRequestHandler):
+    """Handle bounded HTTP and CONNECT requests under the server's egress policy."""
+
     timeout = TIMEOUT
     rbufsize = 0
 
     def log_message(self, *_):
-        pass
+        """Disable the default HTTP request log."""
 
     def do_CONNECT(self):
+        """Open an allowlisted tunnel and relay bytes until it closes or times out."""
         try:
             _, _, records = destinations(self.path, self.server.allowlist)
             if "Transfer-Encoding" in self.headers or self.headers.get_all("Content-Length", []) not in ([], ["0"]):
@@ -97,18 +104,19 @@ class ProxyHandler(BaseHTTPRequestHandler):
             self.send_response(200, "Connection established")
             self.end_headers()
             deadline = time.monotonic() + 120
-            sockets = {self.connection: peer, peer: self.connection}
+            peer_by_source = {self.connection: peer, peer: self.connection}
             while time.monotonic() < deadline:
-                pending, _, _ = select.select(list(sockets), [], [], TIMEOUT)
-                if not pending:
+                readable, _, _ = select.select(list(peer_by_source), [], [], TIMEOUT)
+                if not readable:
                     break
-                for source in pending:
+                for source in readable:
                     data = source.recv(65536)
                     if not data:
                         return
-                    sockets[source].sendall(data)
+                    peer_by_source[source].sendall(data)
 
     def forward(self):
+        """Forward one bounded HTTP request to an allowlisted destination."""
         try:
             url = urlsplit(self.path)
             if url.scheme != "http" or not url.netloc or url.fragment or url.path.startswith("//") or "\\" in self.path:
@@ -168,18 +176,22 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
 
 class Proxy(ThreadingHTTPServer):
+    """Serve proxy requests with a bounded number of worker threads."""
+
     def __init__(self, address, allowlist):
         self.allowlist = frozenset(target(value.strip()) for value in allowlist.split(",") if value.strip())
         self.slots = threading.BoundedSemaphore(32)
         super().__init__(address, ProxyHandler)
 
     def process_request(self, request, client_address):
+        """Reject excess connections before starting a request thread."""
         if self.slots.acquire(blocking=False):
             super().process_request(request, client_address)
         else:
             self.shutdown_request(request)
 
     def process_request_thread(self, request, client_address):
+        """Release the concurrency slot when the request thread finishes."""
         try:
             super().process_request_thread(request, client_address)
         finally:

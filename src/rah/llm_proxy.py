@@ -1,3 +1,5 @@
+"""Translate configured model responses into the harness decision protocol."""
+
 import json
 import logging
 import os
@@ -9,14 +11,39 @@ from fastapi import HTTPException
 from rah.common import MAX_BODY, app_for, error
 from rah.protocol import DECISION_SCHEMA, decision
 
-app = app_for("llm-proxy")
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 REQUEST_BUDGET = 115
 RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
+app = app_for("llm-proxy")
+
+
+def _read_provider_json(response, deadline):
+    """Read the upstream JSON envelope under the request deadline and body limit."""
+    data = bytearray()
+    for chunk in response.iter_bytes():
+        if time.monotonic() >= deadline:
+            raise httpx.ReadTimeout("provider response exceeded time budget")
+        data.extend(chunk)
+        if len(data) > MAX_BODY:
+            raise HTTPException(502, error("model", "provider response too large", "provider_response_limit"))
+    return json.loads(data)
+
+
+def _decode_message_content(envelope):
+    """Decode the message and normalize native tool arguments to the harness format."""
+    content = envelope["choices"][0]["message"]["content"].strip()
+    lines = content.splitlines()
+    if len(lines) >= 3 and lines[0].strip().lower() in {"```json", "```"} and lines[-1].strip() == "```":
+        content = "\n".join(lines[1:-1])
+    value = json.loads(content)
+    if isinstance(value, dict) and isinstance(value.get("args"), dict):
+        value["args"] = json.dumps(value["args"], ensure_ascii=False)
+    return value
 
 
 def provider_decision(url, auth, payload, response_format, model):
+    """Request one structured decision from the configured upstream with bounded retries."""
     deadline = time.monotonic() + REQUEST_BUDGET
     for attempt in range(1, MAX_ATTEMPTS + 1):
         retry_after = 0
@@ -39,24 +66,9 @@ def provider_decision(url, auth, payload, response_format, model):
                     if header.isascii() and header.isdecimal() and len(header) <= 9:
                         retry_after = int(header)
                 else:
-                    data = bytearray()
-                    for chunk in response.iter_bytes():
-                        if time.monotonic() >= deadline:
-                            raise httpx.ReadTimeout("provider response exceeded time budget")
-                        data.extend(chunk)
-                        if len(data) > MAX_BODY:
-                            raise HTTPException(502, error("model", "provider response too large", "provider_response_limit"))
-                    result = json.loads(data)
+                    result = _read_provider_json(response, deadline)
                     stage = "message content"
-                    content = result["choices"][0]["message"]["content"].strip()
-                    lines = content.splitlines()
-                    if len(lines) >= 3 and lines[0].strip().lower() in {"```json", "```"} and lines[-1].strip() == "```":
-                        content = "\n".join(lines[1:-1])
-                    value = json.loads(content)
-                    # Some OpenAI-compatible models return native tool arguments.
-                    # Normalize them to the harness wire format before validation.
-                    if isinstance(value, dict) and isinstance(value.get("args"), dict):
-                        value["args"] = json.dumps(value["args"], ensure_ascii=False)
+                    value = _decode_message_content(result)
                     stage = "tool args"
                     decision(value)
                     usage = result.get("usage")
@@ -78,6 +90,7 @@ def provider_decision(url, auth, payload, response_format, model):
 
 @app.post("/v0/decision")
 def infer(body: dict):
+    """Serve one mock or upstream model decision using the harness wire format."""
     provider = os.environ.get("LLM_PROVIDER", "mock")
     model = os.environ.get("LLM_MODEL", "deepseek-4.1-flash")
     if provider == "mock":

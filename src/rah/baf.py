@@ -17,6 +17,7 @@ from rah.common import DIAGNOSTIC_CODES
 
 
 def tasks(root):
+    """Load each benchmark specification together with its fixture directory."""
     result = []
     for path in Path(root).glob("tasks/*/task.yaml"):
         spec = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -25,39 +26,42 @@ def tasks(root):
 
 
 def run_one(client, task, directory, repeat, replay=False, evidence=None, harness=None):
-    sid, files, outcome, result, reason, passed = None, {}, "error", {}, "run did not complete", False
+    """Provision, execute, and score one benchmark attempt, collecting its trace before release."""
+    session_id = None
+    result = {}
+    outcome, passed, reason = "error", False, "run did not complete"
     started = time.monotonic()
     try:
         # Only the fixture directory crosses the trust boundary.
         options = {"harness": harness} if harness is not None else {}
-        sid = client.provision(seed(directory / "fixture"), **options)
+        session_id = client.provision(seed(directory / "fixture"), **options)
         script = json.loads((directory / "replay.json").read_text(encoding="utf-8")) if replay else None
-        op = client.send(sid, task["prompt"], request_id="baf-" + uuid.uuid4().hex, replay=script)
-        result = client.wait(sid, op["request_id"], timeout=450)
+        operation = client.send(session_id, task["prompt"], request_id="baf-" + uuid.uuid4().hex, replay=script)
+        result = client.wait(session_id, operation["request_id"], timeout=450)
         outcome = result["outcome"]
-        files = client.collect(sid)
+        files = client.collect(session_id)
         passed, reason = check(directory, files)
         if outcome != "completed":
             passed = False
             reason = "non-completed outcome: " + outcome + "; " + reason
         if evidence:
-            target = Path(evidence) / f"{task['id']}-{repeat}-{sid}"
+            target = Path(evidence) / f"{task['id']}-{repeat}-{session_id}"
             target.mkdir(parents=True, exist_ok=True)
             (target / "artifacts.json").write_text(json.dumps({k: base64.b64encode(v).decode() for k, v in files.items()}, indent=2), encoding="utf-8")
     except Exception as exc:
         reason = f"{type(exc).__name__}: {str(exc)[:240]}"
     finally:
-        if sid:
+        if session_id:
             if evidence:
                 try:
-                    target = Path(evidence) / f"{task['id']}-{repeat}-{sid}"
+                    target = Path(evidence) / f"{task['id']}-{repeat}-{session_id}"
                     target.mkdir(parents=True, exist_ok=True)
-                    trace = client.request("GET", f"/v0/sessions/{sid}/trace")
+                    trace = client.request("GET", f"/v0/sessions/{session_id}/trace")
                     (target / "trace.json").write_text(json.dumps(trace, indent=2), encoding="utf-8")
                 except Exception:
                     passed, reason = False, reason + "; trace unavailable"
             try:
-                client.release(sid)
+                client.release(session_id)
             except Exception:
                 passed, reason = False, reason + "; release failed"
     code = (result.get("error") or {}).get("code")
@@ -65,11 +69,12 @@ def run_one(client, task, directory, repeat, replay=False, evidence=None, harnes
             "harness": result.get("harness", harness),
             "usage": result.get("usage", {}), "seconds": round(time.monotonic() - started, 3), "outcome": outcome,
             "provider": result.get("provider", "unknown"), "model": result.get("model", "unknown"),
-            "synthetic": bool(replay or result.get("synthetic")), "session_id": sid,
+            "synthetic": bool(replay or result.get("synthetic")), "session_id": session_id,
             "error_type": (result.get("error") or {}).get("type"), "error_code": code if isinstance(code, str) and code in DIAGNOSTIC_CODES else None}
 
 
 def main():
+    """Select benchmark cases and append results from concurrent attempts to JSONL."""
     parser = argparse.ArgumentParser(description="BAF runner (replay is synthetic infrastructure evidence)")
     parser.add_argument("--server", default=os.environ.get("RAH_SERVER", "http://localhost:8080"))
     parser.add_argument("--token", default=os.environ.get("RAH_CLIENT_TOKEN", ""))

@@ -26,6 +26,7 @@ STATIC = Path(__file__).with_name("webui_static")
 
 
 def loopback(host):
+    """Recognize hosts allowed for the local browser backend."""
     if host == "localhost":
         return True
     try:
@@ -35,11 +36,15 @@ def loopback(host):
 
 
 class Connection(BaseModel):
+    """Describe a gateway connection using a client token."""
+
     server: str = Field(min_length=1, max_length=2048)
     token: str = Field(min_length=1, max_length=2048)
 
 
 class Account(BaseModel):
+    """Describe a gateway account sign-in or registration request."""
+
     server: str = Field(min_length=1, max_length=2048)
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=12, max_length=128)
@@ -47,15 +52,21 @@ class Account(BaseModel):
 
 
 class MountFolder(BaseModel):
+    """Describe the local folder and requested mount mode."""
+
     path: str = Field(min_length=1, max_length=4096)
     mode: Literal["ro", "rw"]
 
 
 class Prompt(BaseModel):
+    """Carry the prompt submitted by the browser."""
+
     text: str = Field(min_length=1, max_length=20000)
 
 
 class LocalSession:
+    """Own the local browser session, upstream client, and optional mount."""
+
     def __init__(self):
         self.lock = asyncio.Lock()
         self.client = None
@@ -71,6 +82,7 @@ class LocalSession:
         self.last_seen = time.monotonic()
 
     def state(self):
+        """Expose the current connection and workspace status to the browser."""
         return {
             "connected": self.client is not None, "session_id": self.sid,
             "folder": self.folder, "mount_mode": self.mode,
@@ -80,15 +92,18 @@ class LocalSession:
         }
 
     def require_client(self):
+        """Return the connected client or report that a connection is needed."""
         if self.client is None:
             raise HTTPException(409, "Connect to a server first.")
         return self.client
 
     def require_idle(self):
+        """Guard connection and workspace changes while a run is active."""
         if self.run:
             raise HTTPException(409, "Cancel or finish the current run first.")
 
     async def close_workspace(self):
+        """Release and clear the current workspace."""
         context, sid = self.mount_context, self.sid
         self.mount_context = self.sid = self.tunnel = self.folder = self.mode = self.run = self.outcome = None
         self.last_result = None
@@ -98,6 +113,7 @@ class LocalSession:
             await asyncio.to_thread(self.client.release, sid)
 
     async def disconnect(self, idle_seconds=None, *, revoke=False):
+        """Close the active workspace and client, optionally revoking the account token."""
         async with self.lock:
             if idle_seconds is not None and time.monotonic() - self.last_seen < idle_seconds:
                 return
@@ -114,6 +130,7 @@ class LocalSession:
 
 
 def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
+    """Build the loopback backend that serves the UI and relays gateway operations."""
     session = LocalSession()
     browser_key = secrets.token_urlsafe(32)
     unload_path = "/local/pagehide"
@@ -202,6 +219,7 @@ def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
                 "directories": sorted(dirs, key=lambda entry: entry["name"].casefold()), "roots": sorted(roots)}
 
     async def open_connection(body):
+        """Authenticate the browser session against the selected gateway."""
         async with session.lock:
             if session.client is not None:
                 raise HTTPException(409, "Disconnect the current session first.")
@@ -321,6 +339,7 @@ def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
 
     @app.get("/local/events")
     async def events(after: int = 0, last_event_id: str = Header(default="")):
+        """Relay gateway events to the browser from the requested cursor."""
         client, sid = session.require_client(), session.sid
         if sid is None:
             raise HTTPException(409, "There is no current session.")
@@ -353,6 +372,7 @@ def create_app(server="http://localhost:8080", token="", *, idle_seconds=120):
 
 
 def launch(server, token, host, port, open_browser=True):
+    """Serve the browser backend on loopback and optionally open the UI."""
     if not loopback(host) or not 1 <= port <= 65535:
         raise ValueError("the Web UI requires a loopback host and port 1–65535")
     url = f"http://[{host}]:{port}/" if ":" in host else f"http://{host}:{port}/"

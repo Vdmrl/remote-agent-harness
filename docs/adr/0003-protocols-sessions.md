@@ -1,6 +1,8 @@
 # 0003: HTTP/JSON, SSE and explicit operation IDs
 
-Status: Superseded by [0006](0006-postgres-auth-persistence.md). Originally accepted on 2026-11-05.
+Status: Accepted for both transports. In-memory session storage and static-token-only authentication were superseded by [0006](0006-postgres-auth-persistence.md). Originally accepted on 2026-11-05.
+
+ADR 0006 confirms HTTP/JSON and SSE for client ↔ server and version 0 HTTP/JSON for Harness ↔ Sandbox Manager. The historical notes below describe the original session implementation.
 
 Parallel sessions use independent provisioning locks. Docker calls and tool
 execution in one session do not hold the shared session registry lock.

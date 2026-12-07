@@ -1,7 +1,11 @@
-# Course track A roadmap
+# Course track A checkpoint status
 
-Checkpoint one implements the imported template's Python harness, Docker-only tools, service boot, desktop/CLI connection, v0 contracts, ADRs and fifteen B1–B5 tasks. The selected development inference route is gpt-6-luna through the optional authenticated local Codex bridge; default Compose is offline mock. Docker Desktop Linux Engine is available in the development environment. See [checkpoint-1.md](checkpoint-1.md) and [report.md](report.md) for implementation and executed evidence.
+| Checkpoint | Delivered |
+|---|---|
+| CP1 | Python harness, Docker-only tools, versioned HTTP/JSON and SSE contracts, desktop/CLI client and 15 B1–B5 tasks. [CP1 record](checkpoint-1.md) |
+| CP2 | Browser UI, Reverse SFTP and SSHFS, sandbox network policy and resource checks, mount and sandbox benchmarks, and the 39-task BAF catalogue. [CP2 presentation](presentation-cp2.html) |
+| CP3 | PostgreSQL accounts and session history, three harness variants, four live comparison pairs, final ADR and reproducible BAF matrix. [Report](report.md) · [CP3 presentation](presentation-cp3.html) |
 
-Checkpoint two remains: real cross-machine folder mounting and consistency tests; broader sandbox attack/network policies; persistent session/operation recovery; filesystem and sandbox performance measurements. Fixture upload is not a completed mounting milestone. The mounting ADR is proposed pending prototypes.
-
-Later course work includes B6–B8, composite and custom tasks, comparison pairs and measured reporting. Model-course eligibility must be verified independently. Access to Luna and synthetic replay passes do not satisfy model comparison or quality requirements.
+The recorded mount demo and filesystem benchmarks used Windows with Docker
+Desktop WSL2. The [README](../README.md#live-mounted-workspace) describes the
+separate-client and Linux-VM setup.

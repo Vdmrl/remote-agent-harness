@@ -2,6 +2,12 @@
 
 Status: Accepted, 2026-12-04.
 
+This decision supersedes the in-memory session storage and static-token-only
+authentication in [ADR 0003](0003-protocols-sessions.md). Both transport
+decisions remain Accepted. Client ↔ server uses HTTP/JSON and SSE with event
+cursors. Harness ↔ Sandbox Manager uses HTTP/JSON v0 with explicit request
+IDs. Both HTTP interfaces retain the `X-Schema-Version: 0` header.
+
 Gateway issues and revokes eight-hour bearer tokens. Passwords are salted
 with 16 random bytes and hashed using PBKDF2-HMAC-SHA256 with 600,000
 iterations. Only the bearer token's SHA-256 digest is stored. The

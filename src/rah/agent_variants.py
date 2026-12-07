@@ -1,5 +1,8 @@
 """Harness policies and LangGraph orchestration over adapters supplied by Harness."""
 
+from collections.abc import Callable
+from functools import cache
+from threading import Lock
 from typing import TypedDict
 
 HARNESS_NAMES = ("rah-baseline", "rah-structured", "langgraph-react")
@@ -9,6 +12,7 @@ LANGGRAPH = HARNESS_NAMES[2]
 OBSERVATION_LIMIT = 6000
 REPAIR_LIMIT = 2
 STEP_LIMIT = 40
+_graph_lock = Lock()
 
 
 def compact(observation):
@@ -33,14 +37,38 @@ class Routing(TypedDict):
     route: str
 
 
-def run_langgraph(ask, dispatch):
-    from langgraph.graph import END, START, StateGraph
+class RunCallbacks(TypedDict):
+    ask: Callable[[], str]
+    dispatch: Callable[[], str]
 
-    graph = StateGraph(Routing)
-    graph.add_node("model", lambda state: {"route": ask()})
-    graph.add_node("tool", lambda state: {"route": dispatch()})
+
+@cache
+def _compiled_graph():
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.runtime import Runtime
+
+    def model(state: Routing, runtime: Runtime[RunCallbacks]):
+        return {"route": runtime.context["ask"]()}
+
+    def tool(state: Routing, runtime: Runtime[RunCallbacks]):
+        return {"route": runtime.context["dispatch"]()}
+
+    graph = StateGraph(Routing, context_schema=RunCallbacks)
+    graph.add_node("model", model)
+    graph.add_node("tool", tool)
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", lambda state: state["route"],
                                 {"tool": "tool", "model": "model", "stop": END})
     graph.add_conditional_edges("tool", lambda state: state["route"], {"model": "model", "stop": END})
-    graph.compile().invoke({"route": "model"}, {"recursion_limit": 2 * STEP_LIMIT + 4})
+    return graph.compile()
+
+
+def run_langgraph(ask, dispatch):
+    # Serialize the first cache miss, while invocations use independent contexts.
+    with _graph_lock:
+        graph = _compiled_graph()
+    graph.invoke(
+        {"route": "model"},
+        {"recursion_limit": 2 * STEP_LIMIT + 4},
+        context={"ask": ask, "dispatch": dispatch},
+    )

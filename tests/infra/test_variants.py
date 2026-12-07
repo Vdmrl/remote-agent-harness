@@ -1,12 +1,49 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 
 from rah import harness
-from rah.agent_variants import HARNESS_NAMES, STRUCTURED
+from rah.agent_variants import HARNESS_NAMES, STRUCTURED, _compiled_graph, run_langgraph
 
 FINAL = {"kind": "final", "tool": "none", "args": "{}", "text": "done"}
 WRITE = {"kind": "tool", "tool": "write", "args": '{"path":"out.txt","content":"ok"}', "text": ""}
+
+
+def test_langgraph_reuses_topology_and_isolates_concurrent_callbacks(monkeypatch):
+    from langgraph.graph import StateGraph
+
+    compile_graph = StateGraph.compile
+    compiled = []
+    rendezvous = Barrier(2, timeout=5)
+
+    def counted(self, *args, **kwargs):
+        compiled.append(self)
+        return compile_graph(self, *args, **kwargs)
+
+    def invoke(label):
+        calls = []
+
+        def ask():
+            calls.append(f"{label}:model")
+            rendezvous.wait()
+            return "tool"
+
+        def dispatch():
+            calls.append(f"{label}:tool")
+            return "stop"
+
+        run_langgraph(ask, dispatch)
+        return calls
+
+    _compiled_graph.cache_clear()
+    monkeypatch.setattr(StateGraph, "compile", counted)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(invoke, ["first", "second"])) == [
+            ["first:model", "first:tool"], ["second:model", "second:tool"],
+        ]
+    assert len(compiled) == 1
 
 
 @pytest.mark.parametrize("name", HARNESS_NAMES)
